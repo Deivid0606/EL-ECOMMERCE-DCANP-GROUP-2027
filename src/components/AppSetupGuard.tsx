@@ -82,12 +82,17 @@ export default function AppSetupGuard({ role = '' }: { role?: string }) {
   // Android en navegador: recomendar la APK en cada ingreso, sin impedir trabajar.
   // La omisión es solo para la visita actual (no se persiste en storage).
   if (!native) {
-    if (!mandatory || !isAndroidBrowser() || skipBrowserInstallPrompt) return null;
+    // A todos los que entran desde un Android (no sólo deliverys).
+    if (!isAndroidBrowser() || skipBrowserInstallPrompt) return null;
     return (
       <Blocker
         icon="📱"
-        title="Descargá DCANP Delivery"
-        text="Te recomendamos instalar la app para compartir tu ubicación con mayor continuidad al bloquear la pantalla o usar WhatsApp / Waze. También podés seguir trabajando en el navegador."
+        title={mandatory ? 'Descargá DCANP Delivery' : 'Descargá la app DCANP'}
+        text={
+          mandatory
+            ? 'Te recomendamos instalar la app para compartir tu ubicación con mayor continuidad al bloquear la pantalla o usar WhatsApp / Waze. También podés seguir trabajando en el navegador.'
+            : 'Instalá la app para usar el sistema desde el celular con su ícono, más rápido y sin buscar el link. También podés seguir en el navegador.'
+        }
       >
         <a href={ANDROID_APP_URL} className="block rounded-2xl bg-emerald-500 py-3 text-base font-black text-black">
           ⬇️ Descargar la APK
@@ -99,9 +104,11 @@ export default function AppSetupGuard({ role = '' }: { role?: string }) {
         >
           Continuar en el navegador
         </button>
-        <p className="mt-3 text-xs text-amber-200">
-          En el navegador, el seguimiento de ubicación en segundo plano puede interrumpirse si bloqueás el celular.
-        </p>
+        {mandatory && (
+          <p className="mt-3 text-xs text-amber-200">
+            En el navegador, el seguimiento de ubicación en segundo plano puede interrumpirse si bloqueás el celular.
+          </p>
+        )}
         <p className="mt-2 text-[11px] text-slate-400">
           Este recordatorio volverá a aparecer cuando ingreses nuevamente.
         </p>
@@ -136,7 +143,9 @@ export default function AppSetupGuard({ role = '' }: { role?: string }) {
     );
   }
 
-  if (!st || (snoozed && !mandatory)) return null;
+  // Los permisos de ubicación sólo hacen falta para el delivery.
+  if (!mandatory) return null;
+  if (!st) return null;
 
   const autostart = needsAutostart(st.manufacturer);
   const steps = [

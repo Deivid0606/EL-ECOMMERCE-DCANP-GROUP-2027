@@ -512,9 +512,13 @@ export default function Index() {
       {['DELIVERY', 'ADMIN', 'PROVEEDOR'].includes(String(profile.role || '')) && (
         <Suspense fallback={null}>
           <LiveLocationSharer askOnOpen={String(profile.role || '') === 'DELIVERY'} />
-          <AppSetupGuard role={String(profile.role || '')} />
         </Suspense>
       )}
+
+      {/* 📱 App obligatoria en Android (y permisos de ubicación para el delivery) */}
+      <Suspense fallback={null}>
+        <AppSetupGuard role={String(profile.role || '')} />
+      </Suspense>
 
       {/* Diálogo para cargar / cambiar / borrar la ubicación del cliente */}
       <Suspense fallback={null}>
