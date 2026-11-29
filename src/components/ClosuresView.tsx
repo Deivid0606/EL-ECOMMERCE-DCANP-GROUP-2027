@@ -1,3 +1,4 @@
+import OrderDetailModal from '@/components/OrderDetailModal';
 import './closures-premium.css';
 import { useProviderScope } from '@/lib/providerScope';
 import ClosurePaymentsPanel from './ClosurePaymentsPanel';
@@ -1940,6 +1941,22 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
   // Pedidos que llegaron a esta fecha desde otra (pasados por "Finalicé mi día"
   // o asignados por primera vez un día anterior).
   const [onlyCarried, setOnlyCarried] = useState(false);
+  // 🏙️ Filtro por una o varias ciudades.
+  const [cityFilter, setCityFilter] = useState<Set<string>>(new Set());
+  const cityKey = (v: unknown) => String(v ?? '').trim() || 'Sin ciudad';
+  const cityOptions = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const o of filteredOrders) m.set(cityKey(o.city), (m.get(cityKey(o.city)) || 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'));
+  }, [filteredOrders]);
+  const toggleCity = (c: string) =>
+    setCityFilter((prev) => {
+      const next = new Set(prev);
+      next.has(c) ? next.delete(c) : next.add(c);
+      return next;
+    });
+  // 👁️ Guía completa del pedido.
+  const [guideOrder, setGuideOrder] = useState<any | null>(null);
   const pyDayKey = (value: string | null | undefined) =>
     value ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Asuncion' }).format(new Date(value)) : '';
   const isCarried = (o: any) =>
@@ -1950,13 +1967,22 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
   const displayedOrders = useMemo(() => {
     let list = onlyPossibleDuplicates ? filteredOrders.filter(o => possibleDuplicates.ids.has(o.id)) : filteredOrders;
     if (onlyCarried) list = list.filter(isCarried);
+    if (cityFilter.size) list = list.filter(o => cityFilter.has(cityKey(o.city)));
     return list;
-  }, [filteredOrders, possibleDuplicates, onlyPossibleDuplicates, onlyCarried]);
+  }, [filteredOrders, possibleDuplicates, onlyPossibleDuplicates, onlyCarried, cityFilter]);
 
   // Limita el DOM: miles de tarjetas y una tabla oculta bloqueaban el navegador.
   // Lista completa disponible para filtros, KPIs y operaciones masivas.
   const renderedOrders = useMemo(() => displayedOrders.slice(0, visibleOrderLimit), [displayedOrders, visibleOrderLimit]);
-  useEffect(() => { setVisibleOrderLimit(60); }, [searchTerm, settlementFilter, onlyPossibleDuplicates, onlyCarried, closureTab, useDeliveryDateRange, dateFrom, dateTo]);
+  useEffect(() => { setVisibleOrderLimit(60); }, [searchTerm, settlementFilter, onlyPossibleDuplicates, onlyCarried, closureTab, useDeliveryDateRange, dateFrom, dateTo, cityFilter]);
+  // El delivery no tiene la pestaña Resumen: entra directo a sus pedidos.
+  useEffect(() => {
+    if (isDelivery && closureTab === 'resumen') {
+      setClosureTab('pedidos');
+      setOrdersViewMode('cards');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDelivery, closureTab]);
 
   const normalizeFeeKey = (value: string) =>
     String(value || '')
@@ -3226,6 +3252,14 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
 
   return (
     <div className="app-card">
+      {guideOrder && (
+        <OrderDetailModal
+          order={guideOrder}
+          onClose={() => setGuideOrder(null)}
+          deliveryName={deliveries.find((d: any) => d.email === guideOrder.assigned_delivery)?.name}
+          deliveryFee={isDelivery ? getDeliveryFeeForOrder(guideOrder) : undefined}
+        />
+      )}
       <header className="closure-tabs-head">
         <div className="closure-premium-eyebrow">CENTRO DE OPERACIONES</div>
         <h3 className="text-2xl font-black">CIERRES <span className="text-muted-foreground text-base font-medium">/ Panel de control</span></h3>
@@ -3241,7 +3275,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
           ['pagos', '💳', 'Pagos de cierre'],
           ['historial', '🧾', 'Historial'],
           ['config', '⚙️', 'Configuración'],
-        ] as const).filter(([id]) => id !== 'config' || isAdmin || isSupplier).filter(([id]) => (id !== 'pagos' && id !== 'historial') || canViewRendicion).map(([id, icon, label]) => (
+        ] as const).filter(([id]) => id !== 'resumen' || !isDelivery).filter(([id]) => id !== 'config' || isAdmin || isSupplier).filter(([id]) => (id !== 'pagos' && id !== 'historial') || canViewRendicion).map(([id, icon, label]) => (
           <button key={id} type="button" className={`closure-tab-btn ${closureTab === id ? 'selected' : ''}`}
             onClick={() => { setClosureTab(id); if (id === 'pedidos' || id === 'repetidos') setOrdersViewMode(isDelivery ? 'cards' : 'table'); if (id === 'repetidos') setOnlyPossibleDuplicates(true); else setOnlyPossibleDuplicates(false); if (activeSection !== 'orders') setActiveSection('orders'); }}
             aria-current={closureTab === id ? 'page' : undefined}>
@@ -4514,6 +4548,31 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
         <div className="closure-tab-intro"><strong>🔁 Posibles pedidos repetidos</strong><p>Coincidencias por teléfono, ciudad y día de creación: {possibleDuplicates.count} pedidos en {possibleDuplicates.groupsCount} grupos. Son alertas para revisar, no duplicados confirmados.</p></div>
       )}
       <div className="mb-4"><input className="app-input w-full" placeholder="🔎 Buscar pedido, cliente, teléfono o ciudad" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} /></div>
+      {cityOptions.length > 1 && (
+        <div className="mb-4 rounded-xl border border-border bg-card/60 p-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-sm font-extrabold">🏙️ Ciudades {cityFilter.size ? `· ${cityFilter.size} elegida(s)` : '· tocá una o varias'}</span>
+            {cityFilter.size > 0 && (
+              <button type="button" className="nav-btn !px-2 !py-1 !text-xs" onClick={() => setCityFilter(new Set())}>
+                Ver todas
+              </button>
+            )}
+          </div>
+          <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+            {cityOptions.map(([c, n]) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={cityFilter.has(c)}
+                onClick={() => toggleCity(c)}
+                className={`rounded-full border px-3 py-1 text-xs font-bold transition ${cityFilter.has(c) ? 'border-sky-400 bg-sky-500 text-white' : 'border-border bg-background/60 text-foreground hover:bg-secondary'}`}
+              >
+                {cityFilter.has(c) ? '✓ ' : ''}{c} <span className="opacity-70">({n})</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="closure-section-heading"><span className="closure-section-number">03</span><div><h3>Listado de pedidos</h3><p>Revisá los detalles, los estados y las rendiciones</p></div></div>
       {onlyCarried && <div className="closure-duplicate-notice">📅 Mostrando sólo pedidos que llegaron a estas fechas desde otro día (por "Finalicé mi día" o reasignación). <button type="button" className="nav-btn" onClick={() => { setSelectedGuideIds(new Set()); setOnlyCarried(false); }}>Quitar filtro</button></div>}
       {onlyPossibleDuplicates && <div className="closure-duplicate-notice">🔁 Mostrando solamente coincidencias por teléfono, ciudad y día de creación. Revisá manualmente: no son duplicados confirmados. <button type="button" className="nav-btn" onClick={() => { setSelectedGuideIds(new Set()); setOnlyPossibleDuplicates(false); }}>Quitar filtro</button></div>}
@@ -4572,6 +4631,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                     </select>
                   ) : <p className="text-xs text-muted-foreground">📍 {o.city || 'Sin ciudad'}</p>}
                   <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" className="nav-btn !px-2 !py-1 !text-[11px]" onClick={() => setGuideOrder(o)} title="Ver todos los detalles del pedido">👁️ Ver guía</button>
                     {getOrderPhone(o) && (
                       <button type="button" className="text-xs font-bold text-green-500 hover:underline"
                         onClick={() => void openClientWhatsApp(o)}>📱 WhatsApp</button>
@@ -4747,6 +4807,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                   )}
                   <td className="text-xs whitespace-nowrap">
                     <div className="flex items-center gap-1">
+                      <button type="button" className="rounded-md bg-white/10 px-1.5 py-0.5" title="Ver guía del pedido" onClick={() => setGuideOrder(o)}>👁️</button>
                       {o.day_seq ? <span className="rounded-md bg-sky-500/15 px-1.5 py-0.5 font-black text-sky-300" title="Número del pedido en la ruta del día">#{o.day_seq}</span> : null}
                       <span>
                         {formatDatePY(
