@@ -228,20 +228,18 @@ export default function AssignOrdersView() {
 
   const load = async () => {
     // Esta pantalla no solicita teléfonos ni datos de contacto innecesarios.
-    let query = supabase.from('orders').select('id, order_number, created_at, assigned_at, customer_name, city, status, assigned_delivery, provider_email, provider_emails_list, supplier_email, items_json')
-      .gte(filterBy, pyStart(dateFrom))
-      .lte(filterBy, pyEnd(dateTo))
-      .order(filterBy, { ascending: false }).limit(500);
-
-    if (role === 'DELIVERY') {
-      query = query.or(`assigned_delivery.is.null,assigned_delivery.eq.${profile?.email}`);
-    }
+    // 📦 Sólo pedidos ya EMPAQUETADOS y todavía SIN delivery (de cualquier fecha).
+    const query = (supabase as any).from('orders').select('id, order_number, created_at, assigned_at, packed_at, customer_name, city, status, assigned_delivery, provider_email, provider_emails_list, supplier_email, items_json')
+      .not('packed_at', 'is', null)
+      .is('assigned_delivery', null)
+      .or('status.is.null,status.in.(PENDIENTE,REAGENDADO)')
+      .order('packed_at', { ascending: false }).limit(1000);
 
     const { data } = await query;
 
     // Enriquecer los pedidos con los nombres de los deliveries asignados
     if (data && data.length > 0) {
-      const emails = [...new Set(data.map(o => o.assigned_delivery).filter(Boolean))];
+      const emails = [...new Set(data.map((o: any) => o.assigned_delivery).filter(Boolean))] as string[];
       const deliveryNamesMap: Record<string, string> = {};
 
       // Una consulta para todos los deliveries, en vez de una por cada email.
@@ -256,7 +254,7 @@ export default function AssignOrdersView() {
         });
       }
 
-      const enrichedData = data.map(order => ({
+      const enrichedData = data.map((order: any) => ({
         ...order,
         assigned_delivery_name: order.assigned_delivery ? deliveryNamesMap[order.assigned_delivery] : null,
       }));
@@ -314,7 +312,7 @@ export default function AssignOrdersView() {
   });
 
   // 📦 Pedidos libres para tomar, por ciudad y producto.
-  const isAvailable = (o: any) => !o.assigned_delivery && ['', 'PENDIENTE', 'REAGENDADO'].includes(String(o.status || '').toUpperCase());
+  const isAvailable = (o: any) => Boolean(o.packed_at) && !o.assigned_delivery && ['', 'PENDIENTE', 'REAGENDADO'].includes(String(o.status || '').toUpperCase());
   const itemsOf = (o: any): { name: string; qty: number }[] => {
     try {
       const raw = typeof o.items_json === 'string' ? JSON.parse(o.items_json) : o.items_json;
@@ -629,15 +627,9 @@ export default function AssignOrdersView() {
       )}
 
       <div className="flex flex-wrap gap-2 mb-3">
-        <label className="app-label !mt-0">Desde</label>
-        <input type="date" className="app-input !w-auto" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
-        <label className="app-label !mt-0">Hasta</label>
-        <input type="date" className="app-input !w-auto" value={dateTo} onChange={e => setDateTo(e.target.value)} />
-
-        <select className="app-input !w-auto" value={filterBy} onChange={e => setFilterBy(e.target.value as any)}>
-          <option value="created_at">📅 Fecha de venta</option>
-          <option value="assigned_at">🚚 Fecha de asignación</option>
-        </select>
+        <span className="self-center rounded-xl bg-orange-500/15 px-3 py-2 text-xs font-bold text-orange-200">
+          📦 Sólo pedidos empaquetados y sin delivery · {orders.length}
+        </span>
 
         <input className="app-input flex-1 min-w-[200px]" placeholder="🔎 Buscar cliente, ID o ciudad..."
           value={search} onChange={e => setSearch(e.target.value)} />
