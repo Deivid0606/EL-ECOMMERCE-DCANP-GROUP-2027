@@ -36,14 +36,12 @@ export default function SellerPricesModal({
   useEffect(() => {
     void load();
     void (async () => {
-      const { data: roles } = await supabase.from('user_roles').select('user_id').eq('role', 'VENDEDOR' as any).eq('approved', true);
-      const ids = (roles || []).map((r: any) => r.user_id);
-      if (!ids.length) return;
-      const { data } = await supabase.from('profiles').select('email, name').in('user_id', ids);
+      // Vendedores aprobados (función del servidor: funciona para admin y proveedores).
+      const { data, error } = await sb.rpc('seller_options');
+      if (error) return toast.error(`No se pudo cargar la lista de vendedores: ${error.message}`);
       setSellers(
-        (data || [])
-          .filter((p: any) => p.email)
-          .map((p: any) => ({ email: lc(p.email), name: p.name || p.email }))
+        ((data || []) as any[])
+          .map((p) => ({ email: lc(p.email), name: p.name || p.email }))
           .sort((a, b) => a.name.localeCompare(b.name, 'es')),
       );
     })();
@@ -88,7 +86,7 @@ export default function SellerPricesModal({
           <div className="text-xs font-black uppercase text-slate-400">Agregar / cambiar</div>
           <input className="app-input" placeholder="🔎 Buscar vendedor" value={q} onChange={(e) => setQ(e.target.value)} />
           <select className="app-input" value={seller} onChange={(e) => setSeller(e.target.value)}>
-            <option value="">Elegí el vendedor…</option>
+            <option value="">{sellers.length ? `Elegí el vendedor… (${filtered.length})` : 'Cargando vendedores…'}</option>
             {filtered.map((s) => (
               <option key={s.email} value={s.email}>
                 {s.name} · {s.email}
