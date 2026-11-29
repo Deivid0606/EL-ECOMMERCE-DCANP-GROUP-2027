@@ -735,13 +735,16 @@ export default function OrdersView() {
         })
         .catch(error => console.warn('No se pudieron cargar deliveries:', error));
 
-      void Promise.resolve(
-        supabase.from('profiles').select('email, name, company_name')
-          .eq('role', 'PROVEEDOR').eq('approved', true)
-      ).then(({ data, error }) => {
+      // Proveedores aprobados (el rol está en user_roles, no en profiles).
+      void (async () => {
+        const { data: roles, error: rErr } = await supabase.from('user_roles').select('user_id').eq('role', 'PROVEEDOR' as any).eq('approved', true);
+        if (rErr) return console.warn('No se pudieron cargar proveedores:', rErr);
+        const ids = (roles || []).map((r: any) => r.user_id);
+        if (!ids.length) return;
+        const { data, error } = await supabase.from('profiles').select('email, name').in('user_id', ids);
         if (error) console.warn('No se pudieron cargar proveedores:', error);
         else if (request === loadRequestRef.current) setProviders(data || []);
-      }).catch(error => console.warn('No se pudieron cargar proveedores:', error));
+      })().catch(error => console.warn('No se pudieron cargar proveedores:', error));
 
       void Promise.resolve(supabase.from('client_prices').select('*').order('city'))
         .then(({ data, error }) => {
