@@ -555,6 +555,9 @@ export default function OrdersView() {
   const [clientPrices, setClientPrices] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [status2Filter, setStatus2Filter] = useState('');
+  const [cityFilter, setCityFilter] = useState('');
+  const [providerFilter, setProviderFilter] = useState('');
   const [ordersViewMode, setOrdersViewMode] = useState<'cards' | 'table'>('table');
   const [visibleOrderLimit, setVisibleOrderLimit] = useState(60);
   const last3Days = getLast3Days();
@@ -768,6 +771,22 @@ export default function OrdersView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateFrom, dateTo]);
 
+  // Los filtros se construyen con pedidos que ya pasaron el alcance del rol
+  // y el rango de fechas. Nunca revelan proveedores ni ciudades ajenos al usuario.
+  const availableCities = useMemo(() =>
+    [...new Set(orders.map(o => String(o.city || '').trim()).filter(Boolean))]
+      .sort((a,b) => a.localeCompare(b, 'es')), [orders]);
+  const availableProviders = useMemo(() => {
+    const names = new Map(providers.map(p => [String(p.email || '').trim().toLowerCase(), String(p.name || p.email || '')]));
+    const emails = new Set<string>();
+    for (const o of orders) {
+      [o.provider_email, o.provider_emails_list, o.supplier_email]
+        .filter(Boolean)
+        .forEach(raw => String(raw).split(/[,;\s]+/).map(v => v.trim().toLowerCase()).filter(Boolean).forEach(v => emails.add(v)));
+    }
+    return [...emails].sort((a,b) => (names.get(a) || a).localeCompare(names.get(b) || b, 'es'))
+      .map(email => ({email, name: names.get(email) || email}));
+  }, [orders, providers]);
   const filtered = useMemo(() => {
     const q = norm(search);
     return orders.filter(o => {
@@ -776,6 +795,14 @@ export default function OrdersView() {
       if (role === 'PROVEEDOR' && !isProviderAllowed(o, myEmail)) return false;
 
       if (statusFilter && (o.status || 'PENDIENTE') !== statusFilter) return false;
+      if (status2Filter && (o.status2 || '--') !== status2Filter) return false;
+      if (cityFilter && String(o.city || '').trim() !== cityFilter) return false;
+      if (providerFilter) {
+        const emails = [o.provider_email, o.provider_emails_list, o.supplier_email]
+          .filter(Boolean).flatMap(raw => String(raw).split(/[,;\s]+/))
+          .map(v => v.trim().toLowerCase()).filter(Boolean);
+        if (!emails.includes(providerFilter)) return false;
+      }
 
       if (q) {
         const idNum = String(o.order_number || o.id || '').replace(/^[a-z]+/i, '');
@@ -784,11 +811,11 @@ export default function OrdersView() {
       }
       return true;
     });
-  }, [orders, search, statusFilter, role, myEmail]);
+  }, [orders, search, statusFilter, status2Filter, cityFilter, providerFilter, role, myEmail]);
 
   // Mantiene filtros y selecciones sobre el conjunto total, pero solo dibuja 60 filas.
   const displayedPage = useMemo(() => filtered.slice(0, visibleOrderLimit), [filtered, visibleOrderLimit]);
-  useEffect(() => { setVisibleOrderLimit(60); }, [dateFrom, dateTo, search, statusFilter]);
+  useEffect(() => { setVisibleOrderLimit(60); }, [dateFrom, dateTo, search, statusFilter, status2Filter, cityFilter, providerFilter]);
 
   const postNews = async (message: string, orderNum: string) => {
     await supabase.from('news').insert({
@@ -1345,17 +1372,60 @@ export default function OrdersView() {
         >
           📅 Últimos 3 días
         </button>
-        <select className="app-input w-full sm:!w-auto" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
-          <option value="">Todos los estados</option>
-          {STATUS1_ALL.map(s => <option key={s} value={s}>{s}</option>)}
-        </select>
-        <input className="app-input w-full sm:!w-auto sm:min-w-[250px] sm:flex-1" placeholder="🔎 Buscar por cliente, teléfono, ID, ciudad o proveedor"
+        <input className="app-input w-full sm:!w-auto sm:min-w-[250px] sm:flex-1" placeholder="🔎 Buscar cliente, teléfono o ID"
           value={search} onChange={e => setSearch(e.target.value)} />
         <button className="nav-btn active w-full sm:w-auto" onClick={loadOrders} disabled={loading}>{loading ? 'Cargando...' : 'Actualizar'}</button>
         {selectedIds.size > 0 && (
           <button className="nav-btn w-full sm:w-auto" onClick={bulkGenerateGuides}>📋 Copiar {selectedIds.size} guías</button>
         )}
       </div>
+
+      <section aria-label="Filtros de pedidos" className="mb-4 rounded-2xl border border-border bg-secondary/20 p-3 sm:p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-extrabold">🎛️ Filtros de pedidos</p>
+            <p className="text-xs text-muted-foreground">Combiná ciudad, estados y proveedor para encontrar los pedidos.</p>
+          </div>
+          {(cityFilter || statusFilter || status2Filter || providerFilter) && (
+            <button type="button" className="nav-btn !py-1 !text-xs" onClick={() => {
+              setCityFilter(''); setStatusFilter(''); setStatus2Filter(''); setProviderFilter('');
+            }}>✕ Limpiar filtros</button>
+          )}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <label className="min-w-0 text-xs font-bold">📍 Ciudad
+            <select aria-label="Filtrar por ciudad" className="app-input mt-1 w-full min-w-0"
+              value={cityFilter} onChange={e => setCityFilter(e.target.value)}>
+              <option value="">Todas las ciudades</option>
+              {availableCities.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+          <label className="min-w-0 text-xs font-bold">📦 Estado del pedido
+            <select aria-label="Filtrar por estado del pedido" className="app-input mt-1 w-full min-w-0"
+              value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+              <option value="">Todos los estados</option>
+              {STATUS1_ALL.map(st => <option key={st} value={st}>{st}</option>)}
+            </select>
+          </label>
+          <label className="min-w-0 text-xs font-bold">🚚 Estado de despacho
+            <select aria-label="Filtrar por estado de despacho" className="app-input mt-1 w-full min-w-0"
+              value={status2Filter} onChange={e => setStatus2Filter(e.target.value)}>
+              <option value="">Todos los estados de despacho</option>
+              {STATUS2_ALL.map(st => <option key={st} value={st}>{st}</option>)}
+            </select>
+          </label>
+          <label className="min-w-0 text-xs font-bold">🏢 Proveedor
+            <select aria-label="Filtrar por proveedor" className="app-input mt-1 w-full min-w-0"
+              value={providerFilter} onChange={e => setProviderFilter(e.target.value)}>
+              <option value="">Todos los proveedores</option>
+              {availableProviders.map(p => <option key={p.email} value={p.email}>{p.name}</option>)}
+            </select>
+          </label>
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">
+          {nf(filtered.length)} pedidos coinciden con los filtros actuales y las fechas seleccionadas.
+        </p>
+      </section>
 
       {loadError && (
         <div role="alert" className="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">

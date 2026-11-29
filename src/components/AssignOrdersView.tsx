@@ -27,9 +27,10 @@ export default function AssignOrdersView() {
   const [autoAssignProcessing, setAutoAssignProcessing] = useState(false);
   // Delivery: proveedores que el admin le habilitó (vacío = ve todos, como antes).
   const [allowedProviders, setAllowedProviders] = useState<string[]>([]);
-  const [cityFilter, setCityFilter] = useState('');
+  const [selectedCities, setSelectedCities] = useState<Set<string>>(() => new Set());
   const [citySearch, setCitySearch] = useState('');
   const [productFilter, setProductFilter] = useState('');
+  const [productCityFilter, setProductCityFilter] = useState('');
   const [summaryOpen, setSummaryOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 640);
 
   // ─── NUEVO: estado intermedio para QR ────────────────────────────────────
@@ -360,10 +361,22 @@ export default function AssignOrdersView() {
     : '#334155';
 
   const filtered = baseFiltered.filter(o => {
-    if (cityFilter && cityLabel(o) !== cityFilter) return false;
-    if (productFilter && !itemsOf(o).some(it => it.name === productFilter)) return false;
+    if (selectedCities.size && !selectedCities.has(cityLabel(o))) return false;
+    if (productFilter && (
+      cityLabel(o) !== productCityFilter ||
+      !itemsOf(o).some(it => it.name === productFilter)
+    )) return false;
     return true;
   });
+  const toggleCity = (city: string) => {
+    setSelectedCities(current => {
+      const next = new Set(current);
+      if (next.has(city)) next.delete(city); else next.add(city);
+      return next;
+    });
+    setProductFilter('');
+    setProductCityFilter('');
+  };
 
   const toggleSelect = async (id: string) => {
     const order = orders.find(o => o.id === id);
@@ -812,45 +825,54 @@ export default function AssignOrdersView() {
             </div>
             <div className="min-w-0 rounded-2xl border border-border p-3">
               <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-                <label htmlFor="assign-city-search" className="shrink-0 text-xs font-bold">Filtrar ciudad</label>
+                <label htmlFor="assign-city-search" className="shrink-0 text-xs font-bold">Seleccionar varias ciudades</label>
                 <input id="assign-city-search" className="app-input min-w-0 flex-1"
                   placeholder="🔎 Buscar ciudad…" value={citySearch} onChange={e => setCitySearch(e.target.value)} />
-                {(cityFilter || productFilter) && (
-                  <button type="button" className="nav-btn !text-xs" onClick={() => {setCityFilter('');setProductFilter('');}}>
+                {(selectedCities.size > 0 || productFilter) && (
+                  <button type="button" className="nav-btn !text-xs" onClick={() => {setSelectedCities(new Set());setProductFilter('');setProductCityFilter('');}}>
                     ✕ Limpiar
                   </button>
                 )}
               </div>
-              {cityFilter && (
-                <div className="mb-3 rounded-lg border border-cyan-500/40 bg-cyan-500/10 p-2 text-xs">
-                  📍 <strong>{cityFilter}</strong>{productFilter && <span> · 📦 {productFilter}</span>}
+              <p className="mb-2 text-xs text-muted-foreground">
+                {selectedCities.size === 0 ? 'Todas las ciudades incluidas' : `${selectedCities.size} ciudad(es) seleccionada(s)`}
+                {' · '}Podés marcar varias para ver sus pedidos juntos.
+              </p>
+              {selectedCities.size > 0 && (
+                <div className="mb-3 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+                  {[...selectedCities].map(city => (
+                    <button type="button" key={city} className="rounded-full border border-cyan-500 bg-cyan-500/10 px-2 py-1 text-[11px] font-bold"
+                      onClick={() => toggleCity(city)} title="Quitar ciudad">
+                      📍 {city} ×
+                    </button>
+                  ))}
                 </div>
               )}
               <div className="max-h-[340px] space-y-1.5 overflow-y-auto pr-1">
-                <button type="button" onClick={() => {setCityFilter('');setProductFilter('');}}
-                  className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${!cityFilter?'border-cyan-500 bg-cyan-500/10':'border-border hover:bg-secondary/30'}`}>
+                <button type="button" onClick={() => {setSelectedCities(new Set());setProductFilter('');setProductCityFilter('');}}
+                  className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${!selectedCities.size?'border-cyan-500 bg-cyan-500/10':'border-border hover:bg-secondary/30'}`}>
                   <span>🌎 Todas las ciudades</span><span>{nf(availableTotal)}</span>
                 </button>
                 {cityList.map(c => {
-                  const activeCity = cityFilter === c.city;
+                  const activeCity = selectedCities.has(c.city);
                   return (
-                    <button type="button" key={c.city}
-                      onClick={() => {setCityFilter(activeCity?'':c.city);setProductFilter('');}}
+                    <button type="button" key={c.city} aria-pressed={activeCity}
+                      onClick={() => toggleCity(c.city)}
                       className={`flex w-full min-w-0 items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left text-xs transition ${activeCity?'border-cyan-500 bg-cyan-500/10 font-extrabold':'border-border hover:bg-secondary/30'}`}>
-                      <span className="min-w-0 truncate" title={c.city}>📍 {c.city}</span>
+                      <span className="min-w-0 truncate" title={c.city}>{activeCity?'☑':'☐'} 📍 {c.city}</span>
                       <span className="shrink-0 rounded-lg bg-secondary px-2 py-1 font-black">{c.orders}</span>
                     </button>
                   );
                 })}
                 {!cityList.length && <p className="p-4 text-center text-xs text-muted-foreground">No hay ciudades que coincidan.</p>}
               </div>
-              {cityFilter && (
+              {selectedCities.size === 1 && (
                 <div className="mt-3 border-t border-border pt-3">
-                  <p className="mb-2 text-xs font-extrabold">Productos en {cityFilter}</p>
+                  <p className="mb-2 text-xs font-extrabold">Productos en {[...selectedCities][0]}</p>
                   <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
-                    {(availableSummary.find(c=>c.city===cityFilter)?.products || []).map(([name,qty])=>(
+                    {(availableSummary.find(c=>c.city===[...selectedCities][0])?.products || []).map(([name,qty])=>(
                       <button type="button" key={name} title={name}
-                        onClick={()=>setProductFilter(productFilter===name?'':name)}
+                        onClick={()=>{setProductFilter(productFilter===name?'':name);setProductCityFilter([...selectedCities][0]);}}
                         className={`max-w-full rounded-lg border px-2 py-1 text-[11px] ${productFilter===name?'border-violet-500 bg-violet-500/15 font-bold':'border-border'}`}>
                         <span className="inline-block max-w-[180px] truncate align-bottom">{name}</span> ×{qty}
                       </button>
