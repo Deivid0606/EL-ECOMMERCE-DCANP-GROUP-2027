@@ -28,6 +28,7 @@ export default function AssignOrdersView() {
   // Delivery: proveedores que el admin le habilitó (vacío = ve todos, como antes).
   const [allowedProviders, setAllowedProviders] = useState<string[]>([]);
   const [cityFilter, setCityFilter] = useState('');
+  const [citySearch, setCitySearch] = useState('');
   const [productFilter, setProductFilter] = useState('');
   const [summaryOpen, setSummaryOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 640);
 
@@ -341,6 +342,22 @@ export default function AssignOrdersView() {
   }, [baseFiltered]);
   const availableTotal = availableSummary.reduce((s, c) => s + c.orders, 0);
   const availableUnits = availableSummary.reduce((s, c) => s + c.products.reduce((t, [, q]) => t + q, 0), 0);
+  const cityList = availableSummary.filter(c => c.city.toLocaleLowerCase('es').includes(citySearch.trim().toLocaleLowerCase('es')));
+  const citySegments = useMemo(() => {
+    const main = availableSummary.slice(0, 5).map(c => ({ city: c.city, value: c.orders }));
+    const other = availableSummary.slice(5).reduce((sum, c) => sum + c.orders, 0);
+    if (other > 0) main.push({ city: 'Otras ciudades', value: other });
+    const colors = ['#06b6d4', '#8b5cf6', '#10b981', '#f59e0b', '#f43f5e', '#64748b'];
+    let used = 0;
+    return main.map((c, i) => {
+      const start = used;
+      used += availableTotal ? c.value / availableTotal * 100 : 0;
+      return { ...c, color: colors[i], pct: Math.round(availableTotal ? c.value / availableTotal * 100 : 0), start, end: used };
+    });
+  }, [availableSummary, availableTotal]);
+  const pieBackground = citySegments.length
+    ? `conic-gradient(${citySegments.map(c => `${c.color} ${c.start}% ${c.end}%`).join(', ')})`
+    : '#334155';
 
   const filtered = baseFiltered.filter(o => {
     if (cityFilter && cityLabel(o) !== cityFilter) return false;
@@ -627,18 +644,26 @@ export default function AssignOrdersView() {
       )}
 
       <div className="flex flex-wrap gap-2 mb-3">
-        <span className="self-center rounded-xl bg-orange-500/15 px-3 py-2 text-xs font-bold text-orange-200">
-          📦 Sólo pedidos empaquetados y sin delivery · {orders.length}
-        </span>
-
-        <input className="app-input flex-1 min-w-[200px]" placeholder="🔎 Buscar cliente, ID o ciudad..."
-          value={search} onChange={e => setSearch(e.target.value)} />
-        <button className="nav-btn active" onClick={load}>Filtrar</button>
+        <div className="flex w-full flex-col gap-3 rounded-2xl border border-border bg-secondary/20 p-4 lg:flex-row lg:items-center">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-extrabold">📦 Cola de pedidos empaquetados</p>
+            <p className="mt-1 text-xs text-muted-foreground">Listos para asignar a un delivery · {orders.length} pedidos cargados</p>
+          </div>
+          <div className="flex w-full flex-col gap-2 sm:flex-row lg:w-auto">
+            <input aria-label="Buscar pedidos" className="app-input w-full sm:min-w-[250px]"
+              placeholder="🔎 Cliente, ID o ciudad…" value={search} onChange={e => setSearch(e.target.value)} />
+            <button type="button" className="nav-btn active shrink-0" onClick={load}>↻ Actualizar lista</button>
+          </div>
+        </div>
       </div>
 
       <div className="mb-3 rounded-xl border border-border bg-secondary/20 p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-bold text-sm">⭐ Proveedores</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="font-bold text-sm">⭐ Filtro de proveedores</span>
+            <p className="text-xs text-muted-foreground">Elegí proveedores para acotar los pedidos disponibles.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="nav-btn !px-3 !py-1 !text-xs"
             onClick={() => setProvidersOpen(open => !open)}>
             {providersOpen ? 'Cerrar' : 'Filtrar proveedores'}{selectedProviders.size ? ` (${selectedProviders.size})` : ''}
@@ -655,6 +680,7 @@ export default function AssignOrdersView() {
                 onClick={() => setActive(false)}>Todos</button>
             </div>
           )}
+          </div>
         </div>
         {isAdmin && active && <p className="mt-1 text-xs text-amber-500">Filtro de favoritos activo. Se comparte con las demás pestañas.</p>}
         {providersOpen && (
@@ -734,87 +760,108 @@ export default function AssignOrdersView() {
         </div>
       )}
 
-      {availableTotal > 0 && (
-        <section className="relative mb-4 overflow-hidden rounded-3xl border border-cyan-500/25 bg-gradient-to-br from-cyan-500/15 via-slate-900/60 to-violet-500/15 p-4 shadow-2xl md:p-5">
-          <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-cyan-400/10 blur-3xl" />
-          <div className="relative flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="text-[10px] font-black uppercase tracking-[0.25em] text-cyan-300/80">Pedidos disponibles para tomar</div>
-              <div className="mt-1 text-4xl font-black leading-none text-white md:text-5xl">{availableTotal}</div>
-              <div className="mt-2 flex flex-wrap gap-2 text-[11px] font-bold">
-                <span className="rounded-full border border-white/10 bg-slate-950/50 px-2.5 py-1 text-slate-300">📍 {availableSummary.length} ciudad(es)</span>
-                <span className="rounded-full border border-white/10 bg-slate-950/50 px-2.5 py-1 text-slate-300">📦 {availableUnits} unidad(es)</span>
-                {role === 'DELIVERY' && allowedProviders.length > 0 && (
-                  <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-300">🏢 {allowedProviders.length} proveedor(es) habilitado(s)</span>
+      <section className="mb-5 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-secondary/20 p-4">
+          <div>
+            <h4 className="text-base font-extrabold">📍 Distribución por ciudades</h4>
+            <p className="mt-1 text-xs text-muted-foreground">Pedidos empaquetados, listos para asignar. Seleccioná una ciudad para filtrar.</p>
+          </div>
+          <button type="button" className="nav-btn !text-xs" aria-expanded={summaryOpen}
+            onClick={() => setSummaryOpen(v => !v)}>
+            {summaryOpen ? '▴ Ocultar ciudades' : '▾ Ver ciudades'}
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-2 border-b border-border p-3 sm:grid-cols-3">
+          <div className="rounded-xl bg-secondary/30 p-3">
+            <div className="text-[11px] text-muted-foreground">Pedidos empaquetados</div>
+            <strong className="text-xl font-black">{nf(availableTotal)}</strong>
+          </div>
+          <div className="rounded-xl bg-secondary/30 p-3">
+            <div className="text-[11px] text-muted-foreground">Ciudades con pedidos</div>
+            <strong className="text-xl font-black">{nf(availableSummary.length)}</strong>
+          </div>
+          <div className="col-span-2 rounded-xl bg-secondary/30 p-3 sm:col-span-1">
+            <div className="text-[11px] text-muted-foreground">Unidades de productos</div>
+            <strong className="text-xl font-black">{nf(availableUnits)}</strong>
+          </div>
+        </div>
+        {summaryOpen && (
+          <div className="grid gap-4 p-4 lg:grid-cols-[minmax(250px,0.8fr)_minmax(0,1.2fr)]">
+            <div className="flex min-w-0 flex-col items-center rounded-2xl border border-border bg-secondary/10 p-4">
+              <h5 className="mb-4 w-full text-left text-sm font-extrabold">Gráfico de pedidos por ciudad</h5>
+              <div role="img" aria-label="Distribución porcentual de pedidos empaquetados por ciudad"
+                className="relative h-44 w-44 shrink-0 rounded-full sm:h-52 sm:w-52"
+                style={{ background: pieBackground }}>
+                <div className="absolute inset-[23%] flex flex-col items-center justify-center rounded-full bg-card text-center shadow-sm">
+                  <span className="text-2xl font-black">{nf(availableTotal)}</span>
+                  <span className="text-[10px] font-bold text-muted-foreground">pedidos</span>
+                </div>
+              </div>
+              <div className="mt-4 grid w-full grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                {citySegments.map(c => (
+                  <div key={c.city} className="flex min-w-0 items-center justify-between gap-2 text-xs">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{background:c.color}} />
+                      <span className="truncate" title={c.city}>{c.city}</span>
+                    </span>
+                    <b className="shrink-0">{c.pct}%</b>
+                  </div>
+                ))}
+              </div>
+              {!availableTotal && <p className="mt-3 text-xs text-muted-foreground">Sin pedidos disponibles.</p>}
+            </div>
+            <div className="min-w-0 rounded-2xl border border-border p-3">
+              <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                <label htmlFor="assign-city-search" className="shrink-0 text-xs font-bold">Filtrar ciudad</label>
+                <input id="assign-city-search" className="app-input min-w-0 flex-1"
+                  placeholder="🔎 Buscar ciudad…" value={citySearch} onChange={e => setCitySearch(e.target.value)} />
+                {(cityFilter || productFilter) && (
+                  <button type="button" className="nav-btn !text-xs" onClick={() => {setCityFilter('');setProductFilter('');}}>
+                    ✕ Limpiar
+                  </button>
                 )}
               </div>
-            </div>
-            <button type="button" className="rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 text-xs font-bold text-slate-200" onClick={() => setSummaryOpen(v => !v)}>
-              {summaryOpen ? '▾ Ocultar' : '▸ Ver por ciudad'}
-            </button>
-          </div>
-
-          {summaryOpen && (
-            <>
-              {(cityFilter || productFilter) && (
-                <div className="relative mt-3 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="text-slate-400">Filtrando la lista por:</span>
-                  <span className="rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 font-bold text-cyan-200">
-                    {[cityFilter && `📍 ${cityFilter}`, productFilter && `📦 ${productFilter}`].filter(Boolean).join('  ·  ')}
-                  </span>
-                  <button type="button" className="rounded-full border border-white/10 bg-slate-950/60 px-2.5 py-1 font-bold text-slate-200" onClick={() => { setCityFilter(''); setProductFilter(''); }}>
-                    ✖ Quitar
-                  </button>
+              {cityFilter && (
+                <div className="mb-3 rounded-lg border border-cyan-500/40 bg-cyan-500/10 p-2 text-xs">
+                  📍 <strong>{cityFilter}</strong>{productFilter && <span> · 📦 {productFilter}</span>}
                 </div>
               )}
-              <div className="relative mt-3 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-                {availableSummary.map(c => {
+              <div className="max-h-[340px] space-y-1.5 overflow-y-auto pr-1">
+                <button type="button" onClick={() => {setCityFilter('');setProductFilter('');}}
+                  className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${!cityFilter?'border-cyan-500 bg-cyan-500/10':'border-border hover:bg-secondary/30'}`}>
+                  <span>🌎 Todas las ciudades</span><span>{nf(availableTotal)}</span>
+                </button>
+                {cityList.map(c => {
                   const activeCity = cityFilter === c.city;
-                  const pct = Math.round((c.orders / Math.max(1, availableSummary[0]?.orders || 1)) * 100);
                   return (
-                    <div
-                      key={c.city}
-                      className={`rounded-2xl border p-3 transition ${activeCity ? 'border-cyan-400/70 bg-cyan-500/15 shadow-lg shadow-cyan-500/10' : 'border-white/10 bg-slate-950/50 hover:border-white/25'}`}
-                    >
-                      <button
-                        type="button"
-                        className="w-full text-left"
-                        onClick={() => { setCityFilter(activeCity ? '' : c.city); setProductFilter(''); }}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="min-w-0 truncate text-sm font-extrabold text-white">📍 {c.city}</span>
-                          <span className="shrink-0 rounded-full bg-cyan-500/20 px-2 py-0.5 text-xs font-black text-cyan-200">{c.orders} pedido{c.orders === 1 ? '' : 's'}</span>
-                        </div>
-                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-800">
-                          <div className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-400" style={{ width: `${pct}%` }} />
-                        </div>
-                      </button>
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        {c.products.map(([name, qty]) => {
-                          const activeProduct = activeCity && productFilter === name;
-                          return (
-                            <button
-                              type="button"
-                              key={name}
-                              title={name}
-                              className={`max-w-full rounded-lg border px-2 py-1 text-[11px] font-semibold ${activeProduct ? 'border-violet-400/70 bg-violet-500/25 text-white' : 'border-white/10 bg-slate-900/70 text-slate-300 hover:border-white/25'}`}
-                              onClick={() => { setCityFilter(c.city); setProductFilter(activeProduct ? '' : name); }}
-                            >
-                              <span className="inline-block max-w-[11rem] truncate align-bottom">{name}</span>
-                              <b className="ml-1 text-violet-300">×{qty}</b>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    <button type="button" key={c.city}
+                      onClick={() => {setCityFilter(activeCity?'':c.city);setProductFilter('');}}
+                      className={`flex w-full min-w-0 items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left text-xs transition ${activeCity?'border-cyan-500 bg-cyan-500/10 font-extrabold':'border-border hover:bg-secondary/30'}`}>
+                      <span className="min-w-0 truncate" title={c.city}>📍 {c.city}</span>
+                      <span className="shrink-0 rounded-lg bg-secondary px-2 py-1 font-black">{c.orders}</span>
+                    </button>
                   );
                 })}
+                {!cityList.length && <p className="p-4 text-center text-xs text-muted-foreground">No hay ciudades que coincidan.</p>}
               </div>
-              <p className="relative mt-3 text-[11px] text-slate-400">Según las fechas elegidas arriba. Tocá una ciudad o un producto para filtrar la lista de abajo.</p>
-            </>
-          )}
-        </section>
-      )}
+              {cityFilter && (
+                <div className="mt-3 border-t border-border pt-3">
+                  <p className="mb-2 text-xs font-extrabold">Productos en {cityFilter}</p>
+                  <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+                    {(availableSummary.find(c=>c.city===cityFilter)?.products || []).map(([name,qty])=>(
+                      <button type="button" key={name} title={name}
+                        onClick={()=>setProductFilter(productFilter===name?'':name)}
+                        className={`max-w-full rounded-lg border px-2 py-1 text-[11px] ${productFilter===name?'border-violet-500 bg-violet-500/15 font-bold':'border-border'}`}>
+                        <span className="inline-block max-w-[180px] truncate align-bottom">{name}</span> ×{qty}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
 
       <div className="overflow-auto">
         <table className="app-table">
@@ -836,6 +883,7 @@ export default function AssignOrdersView() {
               <th>Ciudad</th>
               <th>Cliente</th>
               <th>Estado</th>
+              <th>Empaquetado</th>
               <th>Asignado a</th>
               {(role === 'ADMIN' || role === 'PROVEEDOR') && <th>Acción</th>}
             </tr>
@@ -875,6 +923,14 @@ export default function AssignOrdersView() {
                       {o.status || 'PENDIENTE'}
                     </span>
                   </td>
+                  <td className="text-xs whitespace-nowrap">
+                    {o.packed_at ? (
+                      <div className="flex flex-col gap-1">
+                        <span className="inline-flex w-fit rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[11px] font-bold text-emerald-600">✓ Empaquetado</span>
+                        <span className="text-[10px] text-muted-foreground">{new Date(o.packed_at).toLocaleString('es-PY')}</span>
+                      </div>
+                    ) : <span className="text-amber-600">Pendiente de empaquetar</span>}
+                  </td>
                   <td className="text-xs">
                     {o.assigned_delivery === profile?.email ? (
                       <span className="text-green-600 font-bold">✓ Vos</span>
@@ -907,7 +963,7 @@ export default function AssignOrdersView() {
             })}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={role === 'ADMIN' || role === 'PROVEEDOR' ? 8 : 7} className="text-center text-muted-foreground py-8">
+                <td colSpan={role === 'ADMIN' || role === 'PROVEEDOR' ? 9 : 8} className="text-center text-muted-foreground py-8">
                   {role === 'DELIVERY' ? 'No hay pedidos disponibles para asignarte' : 'Sin pedidos en este rango de fechas'}
                 </td>
               </tr>
