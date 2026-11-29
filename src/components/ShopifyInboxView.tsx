@@ -1,3 +1,4 @@
+import { applyMySellerPrices } from '@/lib/sellerPrices';
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import DropiButton from "@/components/DropiButton";
 import { supabase } from "@/integrations/supabase/client";
@@ -766,7 +767,7 @@ export default function ShopifyInboxView({ onSheetConfirm }: ShopifyInboxProps) 
           from += pageSize;
         }
 
-        setProducts(allProducts);
+        setProducts(await applyMySellerPrices(allProducts, profile?.email));
       } catch (err) {
         console.error("Error cargando productos:", err);
       }

@@ -1,3 +1,4 @@
+import { applyMySellerPrices } from '@/lib/sellerPrices';
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -383,7 +384,8 @@ const CreateOrderView = ({
 
         if (productsError) throw productsError;
 
-        const allProducts = productsData || [];
+        // 💲 Precio especial del vendedor (si tiene) en vez del de lista.
+        const allProducts = await applyMySellerPrices((productsData || []) as any[], profile.email);
         const visibleProducts = allProducts.filter(
           (p: any) => !p.is_hidden && canAccessProduct(p, profile),
         );
