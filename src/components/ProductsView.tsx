@@ -1,3 +1,5 @@
+import SellerPricesModal from '@/components/SellerPricesModal';
+import { applyMySellerPrices } from '@/lib/sellerPrices';
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useProviderScope } from '@/lib/providerScope';
 import ImageUploadField from "./ImageUploadField";
@@ -1010,11 +1012,14 @@ const [productsRaw, setProducts] = useState<Product[]>([]);
   const [adSpends, setAdSpends] = useState<AdSpend[]>([]);
   const [syncingStock, setSyncingStock] = useState(false);
   const [showAssignStockModal, setShowAssignStockModal] = useState<Product | null>(null);
+  // 💲 Precios especiales por vendedor (admin o proveedor del producto).
+  const [specialFor, setSpecialFor] = useState<Product | null>(null);
   const [deliveryStocksForEdit, setDeliveryStocksForEdit] = useState<{ delivery_email: string; quantity: number }[]>([]);
 
   const canSeeRealStock = ["admin", "provider", "despachante"].includes(role);
   const canEdit = ["admin", "provider", "despachante"].includes(role);
   const canBulk = role === "admin" || role === "provider";
+  const canSpecial = (p: Product) => role === "admin" || (role === "provider" && normalizeEmail(p.provider_email) === myEmail);
   const [bulkSel, setBulkSel] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const toggleBulk = (id: string) =>
@@ -1131,7 +1136,8 @@ const [productsRaw, setProducts] = useState<Product[]>([]);
     ]);
     if (prodRes.error) { console.error(prodRes.error); toast.error(prodRes.error.message); setLoading(false); return; }
     if (profRes.error) { console.error(profRes.error); toast.error(profRes.error.message); setLoading(false); return; }
-    const allProducts = (prodRes.data || []) as Product[];
+    // 💲 El vendedor ve su precio especial (si tiene) en vez del de lista.
+    const allProducts = (role === 'seller' ? await applyMySellerPrices((prodRes.data || []) as Product[], myEmail) : (prodRes.data || [])) as Product[];
     const deliveryStocksData = (stockRes.data || []) as DeliveryStock[];
     setDeliveryStocks(deliveryStocksData);
     const visibleProducts = allProducts.filter((p) => canUserSeeProduct(p, role, myEmail, deliveryStocksData));
@@ -1935,6 +1941,7 @@ const [productsRaw, setProducts] = useState<Product[]>([]);
                           <button className="px-2 py-1 rounded-lg bg-white/5 text-sm" onClick={() => toggleFavorite(p.id)}>{isFav ? "★" : "☆"}</button>
                           <button className="px-2 py-1 rounded-lg bg-primary/20 text-primary text-sm font-bold" onClick={() => setSelectedProductDetail(p)}>👁️ Ver</button>
                           {canEdit && <button className="px-2 py-1 rounded-lg bg-white/5 text-sm" onClick={() => openEdit(p)}>✏️</button>}
+                          {canSpecial(p) && <button className="px-2 py-1 rounded-lg bg-violet-500/20 text-sm" title="Precios especiales por vendedor" onClick={() => setSpecialFor(p)}>💲</button>}
                           {canEdit && <button className="px-2 py-1 rounded-lg bg-red-500/20 text-red-400 text-sm" onClick={() => deleteProduct(p.id)}>🗑️</button>}
                           {canAssignStock && <button className="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 text-sm" onClick={() => setShowAssignStockModal(p)}>📦 Stock</button>}
                           {canLoadOrder && p.sku && <button className="px-2 py-1 rounded-lg bg-primary/80 text-xs font-bold text-white" onClick={() => onLoadProduct?.(p.sku!)}>Pedido</button>}
@@ -2011,6 +2018,9 @@ const [productsRaw, setProducts] = useState<Product[]>([]);
                             {canAssignStock && (
                               <button className="flex-1 text-xs py-1 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-all" onClick={() => setShowAssignStockModal(p)}>📦 Stock</button>
                             )}
+                            {canSpecial(p) && (
+                              <button className="flex-1 text-xs py-1 rounded-lg bg-violet-500/20 text-violet-300 hover:bg-violet-500/30 transition-all" title="Precio especial para un vendedor" onClick={() => setSpecialFor(p)}>💲</button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -2032,6 +2042,7 @@ const [productsRaw, setProducts] = useState<Product[]>([]);
       </section>
 
       {/* Modal asignación de stock */}
+      {specialFor && <SellerPricesModal product={specialFor} onClose={() => setSpecialFor(null)} />}
       {showAssignStockModal && (
         <AssignDeliveryStockModal
           product={showAssignStockModal}
