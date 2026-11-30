@@ -1,3 +1,4 @@
+import AttendanceGate from '@/components/AttendanceGate';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -146,7 +147,7 @@ function nearestOrder<T extends { coord: Coord | null }>(stops: T[], start: LatL
   return [...out, ...without];
 }
 
-export default function MyRouteView() {
+function MyRouteInner() {
   const { profile } = useAuth();
   const me = lc(profile?.email);
   const [orders, setOrders] = useState<RouteOrder[]>([]);
@@ -1206,5 +1207,14 @@ export default function MyRouteView() {
       )}
       {reschedule.modal}
     </div>
+  );
+}
+
+
+export default function MyRouteView() {
+  return (
+    <AttendanceGate enabled>
+      <MyRouteInner />
+    </AttendanceGate>
   );
 }
