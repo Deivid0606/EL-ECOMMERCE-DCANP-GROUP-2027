@@ -1,3 +1,5 @@
+import AttendanceGate from '@/components/AttendanceGate';
+import { useAuth as useAuthGate } from '@/hooks/useAuth';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -82,7 +84,7 @@ const itemsOf = (o: Order) => {
   }
 };
 
-export default function QRScannerView() {
+function QRScannerViewInner() {
   const { profile } = useAuth();
   const role = String(profile?.role || '').toUpperCase();
   const myEmail = lc(profile?.email);
@@ -375,5 +377,16 @@ export default function QRScannerView() {
         </div>
       </div>
     </div>
+  );
+}
+
+
+/** 🕒 El delivery tiene que marcar su entrada en Asistencia antes de usar esta pestaña. */
+export default function QRScannerView() {
+  const { profile } = useAuthGate();
+  return (
+    <AttendanceGate enabled={String(profile?.role || '').toUpperCase() === 'DELIVERY'}>
+      <QRScannerViewInner />
+    </AttendanceGate>
   );
 }
