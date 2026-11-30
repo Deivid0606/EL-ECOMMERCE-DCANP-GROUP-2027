@@ -174,6 +174,19 @@ export default function Index() {
     }
   }, [user, profile, currentView]);
 
+  // Otras pantallas pueden pedir ir a una pestaña (ej. «Ir a Asistencia»).
+  useEffect(() => {
+    const go = (e: Event) => {
+      const view = (e as CustomEvent).detail as ViewName;
+      if (view) {
+        setCurrentView(view);
+        window.scrollTo({ top: 0 });
+      }
+    };
+    window.addEventListener('dcanp-go', go);
+    return () => window.removeEventListener('dcanp-go', go);
+  }, []);
+
   const handleLoadProduct = (sku: string) => {
     setPreSelectedSku(sku);
     setSheetPrefill(null);

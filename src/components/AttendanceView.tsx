@@ -131,6 +131,7 @@ function DeliveryAttendance({ myEmail, now }: { myEmail: string; now: number }) 
   const act = async (action: string, note?: string) => {
     setBusy(true);
     const { error } = await (supabase as any).rpc('attendance_action', { p_action: action, p_note: note ?? null });
+    window.dispatchEvent(new Event('dcanp-attendance-changed'));
     setBusy(false);
     if (error) {
       toast.error(error.message);
@@ -147,6 +148,7 @@ function DeliveryAttendance({ myEmail, now }: { myEmail: string; now: number }) 
     setBusy(true);
     if (choosing === 'start') {
       const { error } = await (supabase as any).rpc('attendance_action', { p_action: 'start', p_note: null });
+      window.dispatchEvent(new Event('dcanp-attendance-changed'));
       if (error) {
         setBusy(false);
         toast.error(error.message);
