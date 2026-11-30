@@ -2474,7 +2474,12 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
         : `${orderIds.length} pedidos actualizados a ${newStatus}`,
     );
 
-    setSelectedGuideIds(new Set());
+    // Sólo se desmarcan los pedidos que se cambiaron; el resto sigue marcado.
+    setSelectedGuideIds(previous => {
+      const next = new Set(previous);
+      orderIds.forEach(id => next.delete(id));
+      return next;
+    });
     await loadClosures();
   };
 
@@ -2771,8 +2776,8 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
   };
 
   const toggleAllGuideSelections = () => {
-    // «Visibles» significa los pedidos que realmente aparecen en esta tanda.
-    const visibleIds = renderedOrders.map(order => order.id);
+    // Todos los pedidos del filtro, aunque todavía no se hayan mostrado en pantalla.
+    const visibleIds = displayedOrders.map(order => order.id);
     const allVisibleSelected =
       visibleIds.length > 0 && visibleIds.every(id => selectedGuideIds.has(id));
 
@@ -4359,12 +4364,17 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
               type="button"
               className="nav-btn"
               onClick={toggleAllGuideSelections}
-              disabled={renderedOrders.length === 0}
+              disabled={displayedOrders.length === 0}
             >
-              {renderedOrders.length > 0 && renderedOrders.every(order => selectedGuideIds.has(order.id))
-                ? '☐ Deseleccionar visibles'
-                : '☑ Seleccionar visibles'}
+              {displayedOrders.length > 0 && displayedOrders.every(order => selectedGuideIds.has(order.id))
+                ? `☐ Deseleccionar todos (${displayedOrders.length})`
+                : `☑ Seleccionar todos (${displayedOrders.length})`}
             </button>
+            {selectedGuideIds.size > 0 && (
+              <span className="rounded-full bg-blue-500/20 px-3 py-1 text-xs font-black text-blue-200">
+                ✓ {selectedGuideIds.size} marcado(s)
+              </span>
+            )}
 
             <button
               type="button"
@@ -4790,6 +4800,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
         <div className="my-3 flex flex-wrap items-center justify-center gap-3 rounded-xl border border-border p-3">
           <span className="text-xs text-muted-foreground">Mostrando {renderedOrders.length} de {displayedOrders.length} pedidos</span>
           <button type="button" className="nav-btn active" onClick={() => setVisibleOrderLimit(n => n + 60)}>📦 Mostrar 60 pedidos más</button>
+          <button type="button" className="nav-btn" onClick={() => setVisibleOrderLimit(displayedOrders.length)}>Mostrar todos</button>
         </div>
       )}
       {ordersViewMode === 'table' && <div className="closure-premium-table overflow-auto">
