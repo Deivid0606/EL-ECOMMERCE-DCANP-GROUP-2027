@@ -1,3 +1,4 @@
+import DeliveryTeamsPanel from '@/components/DeliveryTeamsPanel';
 import OrderDetailModal from '@/components/OrderDetailModal';
 import './closures-premium.css';
 import { useProviderScope } from '@/lib/providerScope';
@@ -3338,6 +3339,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
         />
       )}
       {isAdmin && closureTab === 'config' && <DispatcherProvidersPanel />}
+      {(isAdmin || isSupplier) && closureTab === 'config' && <DeliveryTeamsPanel />}
       {canViewRendicion && (closureTab === 'pagos' || closureTab === 'historial' || closureTab === 'config') && (
         <ClosurePaymentsPanel role={myRole} email={myEmail} userId={profile?.user_id} view={closureTab} />
       )}
