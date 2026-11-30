@@ -1946,12 +1946,40 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
   const [onlyCarried, setOnlyCarried] = useState(false);
   // 🏙️ Filtro por una o varias ciudades.
   const [cityFilter, setCityFilter] = useState<Set<string>>(new Set());
+  const [productFilter, setProductFilter] = useState('');
+  const [productSearch, setProductSearch] = useState('');
   const cityKey = (v: unknown) => String(v ?? '').trim() || 'Sin ciudad';
   const cityOptions = useMemo(() => {
     const m = new Map<string, number>();
     for (const o of filteredOrders) m.set(cityKey(o.city), (m.get(cityKey(o.city)) || 0) + 1);
     return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'));
   }, [filteredOrders]);
+  // Productos reales de los pedidos cargados, sin depender de catálogos ajenos
+  // ni de la forma en que la tienda haya escrito el título.
+  const productLabel = (item: any) =>
+    String(item?.title || item?.name || item?.product_name || item?.sku || '').trim();
+  const productKey = (value: string) => value.toLocaleLowerCase('es').replace(/\s+/g, ' ').trim();
+  const productOptions = useMemo(() => {
+    const counts = new Map<string, { name: string; count: number }>();
+    for (const order of filteredOrders) {
+      const seen = new Set<string>();
+      for (const item of getOrderItems(order)) {
+        const name = productLabel(item);
+        const key = productKey(name);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        const previous = counts.get(key);
+        counts.set(key, { name: previous?.name || name, count: (previous?.count || 0) + 1 });
+      }
+    }
+    return [...counts.entries()]
+      .map(([key, value]) => ({ key, ...value }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'es'));
+  }, [filteredOrders]);
+  const visibleProductOptions = useMemo(
+    () => productOptions.filter(p => productKey(p.name).includes(productKey(productSearch))),
+    [productOptions, productSearch]
+  );
   const toggleCity = (c: string) =>
     setCityFilter((prev) => {
       const next = new Set(prev);
@@ -1971,13 +1999,14 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
     let list = onlyPossibleDuplicates ? filteredOrders.filter(o => possibleDuplicates.ids.has(o.id)) : filteredOrders;
     if (onlyCarried) list = list.filter(isCarried);
     if (cityFilter.size) list = list.filter(o => cityFilter.has(cityKey(o.city)));
+    if (productFilter) list = list.filter(o => getOrderItems(o).some((item: any) => productKey(productLabel(item)) === productFilter));
     return list;
-  }, [filteredOrders, possibleDuplicates, onlyPossibleDuplicates, onlyCarried, cityFilter]);
+  }, [filteredOrders, possibleDuplicates, onlyPossibleDuplicates, onlyCarried, cityFilter, productFilter]);
 
   // Limita el DOM: miles de tarjetas y una tabla oculta bloqueaban el navegador.
   // Lista completa disponible para filtros, KPIs y operaciones masivas.
   const renderedOrders = useMemo(() => displayedOrders.slice(0, visibleOrderLimit), [displayedOrders, visibleOrderLimit]);
-  useEffect(() => { setVisibleOrderLimit(60); }, [searchTerm, settlementFilter, onlyPossibleDuplicates, onlyCarried, closureTab, useDeliveryDateRange, dateFrom, dateTo, cityFilter]);
+  useEffect(() => { setVisibleOrderLimit(60); }, [searchTerm, settlementFilter, onlyPossibleDuplicates, onlyCarried, closureTab, useDeliveryDateRange, dateFrom, dateTo, cityFilter, productFilter]);
   // El delivery no tiene la pestaña Resumen: entra directo a sus pedidos.
   useEffect(() => {
     if (isDelivery && closureTab === 'resumen') {
@@ -4630,6 +4659,29 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
           </div>
         </div>
       )}
+      <section aria-label="Filtro por producto de Cierres" className="mb-4 rounded-xl border border-border bg-card/60 p-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <strong className="text-sm">📦 Filtrar por producto</strong>
+            <p className="text-xs text-muted-foreground">Elegí un producto para mostrar únicamente los pedidos que lo contienen. Se combina con ciudades, búsqueda y rendición.</p>
+          </div>
+          {productFilter && <button type="button" className="nav-btn !px-2 !py-1 !text-xs" onClick={() => {setProductFilter('');setProductSearch('');}}>✕ Ver todos</button>}
+        </div>
+        <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+          <input type="search" className="app-input w-full min-w-0" placeholder="🔎 Buscar producto por nombre o SKU…"
+            aria-label="Buscar producto en Cierres" value={productSearch} onChange={e => setProductSearch(e.target.value)} />
+          <select className="app-input w-full min-w-0" value={productFilter}
+            aria-label="Filtrar pedidos por producto" onChange={e => setProductFilter(e.target.value)}>
+            <option value="">Todos los productos ({productOptions.length})</option>
+            {visibleProductOptions.map(p => <option key={p.key} value={p.key}>{p.name} · {p.count} pedido(s)</option>)}
+            {productFilter && !visibleProductOptions.some(p => p.key === productFilter) &&
+              <option value={productFilter}>{productOptions.find(p => p.key === productFilter)?.name || productFilter} (seleccionado)</option>}
+          </select>
+        </div>
+        {productFilter && <p className="mt-2 text-xs font-bold text-sky-500">
+          ✓ Filtrando por: {productOptions.find(p => p.key === productFilter)?.name || productFilter} · {displayedOrders.length} pedido(s)
+        </p>}
+      </section>
       <div className="closure-section-heading"><span className="closure-section-number">03</span><div><h3>Listado de pedidos</h3><p>Revisá los detalles, los estados y las rendiciones</p></div></div>
       {onlyCarried && <div className="closure-duplicate-notice">📅 Mostrando sólo pedidos que llegaron a estas fechas desde otro día (por "Finalicé mi día" o reasignación). <button type="button" className="nav-btn" onClick={() => { setSelectedGuideIds(new Set()); setOnlyCarried(false); }}>Quitar filtro</button></div>}
       {onlyPossibleDuplicates && <div className="closure-duplicate-notice">🔁 Mostrando solamente coincidencias por teléfono, ciudad y día de creación. Revisá manualmente: no son duplicados confirmados. <button type="button" className="nav-btn" onClick={() => { setSelectedGuideIds(new Set()); setOnlyPossibleDuplicates(false); }}>Quitar filtro</button></div>}
