@@ -3193,6 +3193,49 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
 
   const state2Opts = ['--', 'GUIA GENERADA', 'DESPACHADO POR REPARTIDOR', 'FUERA DE COBERTURA', 'CANCELADO', 'REPETIDO', 'RENDIDO'];
   const retiroOpts = ['', 'PENDIENTE', 'REALIZADO', 'CANCELADO'];
+  // 📦 Retiro: insignia con la fecha (se marca REALIZADO solo al asignar el pedido).
+  const renderRetiro = (o: any, compact = false) => {
+    const st = String(o.estado_retiro || '').toUpperCase();
+    const when = o.retiro_realizado_at
+      ? new Date(o.retiro_realizado_at).toLocaleString('es-PY', { timeZone: 'America/Asuncion', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+      : '';
+    const badge =
+      st === 'REALIZADO' ? (
+        <span className="inline-flex flex-col rounded-xl bg-gradient-to-r from-emerald-500 to-green-600 px-2.5 py-1 text-white shadow-md">
+          <span className="whitespace-nowrap text-[11px] font-black">✅ Retiro realizado</span>
+          {when && <span className="whitespace-nowrap text-[10px] font-semibold text-white/85">📅 {when}</span>}
+        </span>
+      ) : st === 'CANCELADO' ? (
+        <span className="inline-flex rounded-xl bg-rose-500/20 px-2.5 py-1 text-[11px] font-black text-rose-300">✖️ Retiro cancelado</span>
+      ) : canEditFull ? (
+        <button
+          type="button"
+          className="inline-flex rounded-xl border border-amber-400/50 bg-amber-500/15 px-2.5 py-1 text-[11px] font-black text-amber-200 hover:bg-amber-500/25"
+          onClick={() => updateRetiro(o.id, 'REALIZADO')}
+        >
+          📦 Marcar retirado
+        </button>
+      ) : (
+        <span className="inline-flex rounded-xl bg-white/10 px-2.5 py-1 text-[11px] font-bold text-slate-300">⏳ Sin retirar</span>
+      );
+    return (
+      <span className={`inline-flex items-center gap-1.5 ${compact ? '' : 'mt-1'}`}>
+        {badge}
+        {canEditFull && (
+          <select
+            className="app-input !w-7 !px-0.5 !py-0.5 text-[10px]"
+            title="Cambiar estado de retiro"
+            aria-label="Cambiar estado de retiro"
+            value=""
+            onChange={e => e.target.value && updateRetiro(o.id, e.target.value === '—' ? '' : e.target.value)}
+          >
+            <option value="">✎</option>
+            {['PENDIENTE', 'REALIZADO', 'CANCELADO', '—'].filter(x => x !== st).map(x => <option key={x} value={x}>{x}</option>)}
+          </select>
+        )}
+      </span>
+    );
+  };
   
   let deliveryName = '';
   if (isDelivery) {
@@ -4697,14 +4740,9 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                   </label>
                   {String(o.status || '').toUpperCase() === 'REAGENDADO' && o.rescheduled_for &&
                     <p className="text-[11px] text-sky-400">📅 Reagendado: {dayLabel(String(o.rescheduled_for))}</p>}
-                  <label className="text-[11px] font-bold">Estado de retiro
-                    {canEditFull ? (
-                      <select className="app-input mt-1 w-full !py-1 text-xs" value={o.estado_retiro || ''}
-                        onChange={e => updateRetiro(o.id, e.target.value)}>
-                        {retiroOpts.map(st => <option key={st} value={st}>{st || '—'}</option>)}
-                      </select>
-                    ) : <span className="ml-2">{o.estado_retiro || '—'}</span>}
-                  </label>
+                  <div className="text-[11px] font-bold">Retiro
+                    <div>{renderRetiro(o)}</div>
+                  </div>
                   <label className="text-[11px] font-bold">Estado 2
                     {canEditFull ? (
                       <select className="app-input mt-1 w-full !py-1 text-xs" value={o.status2 || '--'}
@@ -5051,12 +5089,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                     )}
                   </td>
                   <td>
-                    {canEditFull ? (
-                      <select className="app-input !w-auto !py-1 !px-2 text-xs" value={o.estado_retiro || ''}
-                        onChange={e => updateRetiro(o.id, e.target.value)}>
-                        {retiroOpts.map(s => <option key={s} value={s}>{s || '—'}</option>)}
-                      </select>
-                    ) : <span className="text-xs">{o.estado_retiro || '—'}</span>}
+                    {renderRetiro(o, true)}
                   </td>
                   <td>
                     {canEditFull ? (
