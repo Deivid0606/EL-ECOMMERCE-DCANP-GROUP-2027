@@ -1806,6 +1806,8 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
     if (isTeamClosureView) {
       finalOrders = finalOrders
         .filter(order => {
+          // «Todas las fechas» en cierres de equipo: no se filtra por día.
+          if ((isDelivery || isSupplier || isAdmin) && !useDeliveryDateRange) return true;
           const effectiveAssignedAt =
             order.team_assigned_at ||
             order.assigned_at;
@@ -3680,7 +3682,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
       <details className="closure-accordion" open>
         <summary>🔎 Filtros de consulta <span className="closure-accordion-hint">Fechas · Delivery · Proveedor · Estado · Rendición</span></summary>
         <div className="closure-accordion-inner">
-      {(isDelivery || isSupplier || isAdmin) && activeSection === 'orders' && (
+      {(isDelivery || isSupplier || isAdmin) && (activeSection === 'orders' || activeSection === 'teamClosures') && (
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-background/50 p-3">
           <span className="text-sm font-bold">📅 Fechas de los pedidos:</span>
           <button type="button" className={`nav-btn !py-1 ${useDeliveryDateRange ? 'active' : ''}`}
@@ -3691,7 +3693,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
         </div>
       )}
       <div className="flex flex-wrap gap-2 mb-3">
-        {(!(isDelivery || isSupplier || isAdmin) || useDeliveryDateRange || activeSection === 'teamClosures') && (<>
+        {(!(isDelivery || isSupplier || isAdmin) || useDeliveryDateRange) && (<>
         <label className="app-label !mt-0">Desde</label>
         <input
           type="date"
@@ -4093,7 +4095,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
             </div>
             <div className="flex items-center gap-2">
               <span className="chip text-[11px]">Fecha:</span>
-              <span className="text-sm">{(isDelivery || isSupplier || isAdmin) && !useDeliveryDateRange && activeSection !== 'teamClosures' ? 'Todas las fechas' : `${dateFrom} a ${dateTo}`}</span>
+              <span className="text-sm">{(isDelivery || isSupplier || isAdmin) && !useDeliveryDateRange ? 'Todas las fechas' : `${dateFrom} a ${dateTo}`}</span>
             </div>
             {canViewNormalClosureFinancials && (
               <div className="flex items-center gap-2">
