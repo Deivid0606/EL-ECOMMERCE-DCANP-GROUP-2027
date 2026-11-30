@@ -1,3 +1,5 @@
+import AttendanceGate from '@/components/AttendanceGate';
+import { useAuth as useAuthGate } from '@/hooks/useAuth';
 import { useState, useEffect, useMemo } from 'react';
 import { orderProviderEmails, useProviderScope } from '@/lib/providerScope';
 import { supabase } from '@/integrations/supabase/client';
@@ -7,7 +9,7 @@ import { pyFirstOfMonth, pyToday, pyStart, pyEnd } from '@/lib/pyTime';
 
 const nf = (n: number) => new Intl.NumberFormat('es-PY').format(n);
 
-export default function AssignOrdersView() {
+function AssignOrdersViewInner() {
   const { profile } = useAuth();
   const role = profile?.role;
   const { isAdmin, favorites, active, wantActive, setActive, toggleFavorite, orderInScope } = useProviderScope();
@@ -1011,5 +1013,16 @@ export default function AssignOrdersView() {
         </div>
       )}
     </div>
+  );
+}
+
+
+/** 🕒 El delivery tiene que marcar su entrada en Asistencia antes de usar esta pestaña. */
+export default function AssignOrdersView() {
+  const { profile } = useAuthGate();
+  return (
+    <AttendanceGate enabled={String(profile?.role || '').toUpperCase() === 'DELIVERY'}>
+      <AssignOrdersViewInner />
+    </AttendanceGate>
   );
 }
