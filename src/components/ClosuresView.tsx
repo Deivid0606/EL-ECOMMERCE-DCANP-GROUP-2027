@@ -1,4 +1,3 @@
-import AttendanceGate, { useAttendanceToday } from '@/components/AttendanceGate';
 import OrderDetailModal from '@/components/OrderDetailModal';
 import './closures-premium.css';
 import { useProviderScope } from '@/lib/providerScope';
@@ -614,8 +613,6 @@ export default function ClosuresView() {
   const isAdmin = myRole === 'ADMIN';
   const isVendedor = myRole === 'VENDEDOR';
   const isDelivery = myRole === 'DELIVERY';
-  // 🕒 El delivery tiene que marcar su entrada para ver sus pedidos.
-  const attendanceToday = useAttendanceToday(isDelivery);
 
   // Permisos base declarados temprano para evitar referencias antes de inicialización.
   const canEditFull = isAdmin || isSupplier;
@@ -4589,8 +4586,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
       </div>
 
       </div>
-      {(closureTab === 'pedidos' || closureTab === 'repetidos') && attendanceToday !== 'ok' && <AttendanceGate enabled>{null}</AttendanceGate>}
-      {(closureTab === 'pedidos' || closureTab === 'repetidos') && attendanceToday === 'ok' && <div>
+      {(closureTab === 'pedidos' || closureTab === 'repetidos') && <div>
       {closureTab === 'repetidos' && (
         <div className="closure-tab-intro"><strong>🔁 Posibles pedidos repetidos</strong><p>Coincidencias por teléfono, ciudad y día de creación: {possibleDuplicates.count} pedidos en {possibleDuplicates.groupsCount} grupos. Son alertas para revisar, no duplicados confirmados.</p></div>
       )}
