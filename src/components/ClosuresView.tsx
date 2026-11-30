@@ -1958,6 +1958,23 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
       next.has(c) ? next.delete(c) : next.add(c);
       return next;
     });
+  // 📦 Filtro por uno o varios productos.
+  const [productFilter, setProductFilter] = useState<Set<string>>(new Set());
+  const productNamesOf = (o: any) =>
+    Array.from(new Set(getOrderItems(o).map((it: any) => String(it.title || it.name || it.product_name || it.sku || '').trim()).filter(Boolean))) as string[];
+  const productOptions = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const o of filteredOrders) for (const name of productNamesOf(o)) m.set(name, (m.get(name) || 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredOrders]);
+  const [productQuery, setProductQuery] = useState('');
+  const toggleProduct = (name: string) =>
+    setProductFilter((prev) => {
+      const next = new Set(prev);
+      next.has(name) ? next.delete(name) : next.add(name);
+      return next;
+    });
   // 👁️ Guía completa del pedido.
   const [guideOrder, setGuideOrder] = useState<any | null>(null);
   const pyDayKey = (value: string | null | undefined) =>
@@ -1971,13 +1988,15 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
     let list = onlyPossibleDuplicates ? filteredOrders.filter(o => possibleDuplicates.ids.has(o.id)) : filteredOrders;
     if (onlyCarried) list = list.filter(isCarried);
     if (cityFilter.size) list = list.filter(o => cityFilter.has(cityKey(o.city)));
+    if (productFilter.size) list = list.filter(o => productNamesOf(o).some(name => productFilter.has(name)));
     return list;
-  }, [filteredOrders, possibleDuplicates, onlyPossibleDuplicates, onlyCarried, cityFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredOrders, possibleDuplicates, onlyPossibleDuplicates, onlyCarried, cityFilter, productFilter]);
 
   // Limita el DOM: miles de tarjetas y una tabla oculta bloqueaban el navegador.
   // Lista completa disponible para filtros, KPIs y operaciones masivas.
   const renderedOrders = useMemo(() => displayedOrders.slice(0, visibleOrderLimit), [displayedOrders, visibleOrderLimit]);
-  useEffect(() => { setVisibleOrderLimit(60); }, [searchTerm, settlementFilter, onlyPossibleDuplicates, onlyCarried, closureTab, useDeliveryDateRange, dateFrom, dateTo, cityFilter]);
+  useEffect(() => { setVisibleOrderLimit(60); }, [searchTerm, settlementFilter, onlyPossibleDuplicates, onlyCarried, closureTab, useDeliveryDateRange, dateFrom, dateTo, cityFilter, productFilter]);
   // El delivery no tiene la pestaña Resumen: entra directo a sus pedidos.
   useEffect(() => {
     if (isDelivery && closureTab === 'resumen') {
@@ -4627,6 +4646,39 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                 {cityFilter.has(c) ? '✓ ' : ''}{c} <span className="opacity-70">({n})</span>
               </button>
             ))}
+          </div>
+        </div>
+      )}
+      {productOptions.length > 1 && (
+        <div className="mb-4 rounded-xl border border-border bg-card/60 p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-extrabold">📦 Productos {productFilter.size ? `· ${productFilter.size} elegido(s)` : '· tocá uno o varios'}</span>
+            <div className="flex items-center gap-2">
+              {productOptions.length > 12 && (
+                <input className="app-input !w-44 !py-1 text-xs" placeholder="🔎 Buscar producto" value={productQuery} onChange={e => setProductQuery(e.target.value)} />
+              )}
+              {productFilter.size > 0 && (
+                <button type="button" className="nav-btn !px-2 !py-1 !text-xs" onClick={() => setProductFilter(new Set())}>
+                  Ver todos
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+            {productOptions
+              .filter(([name]) => productFilter.has(name) || !productQuery.trim() || name.toLowerCase().includes(productQuery.trim().toLowerCase()))
+              .map(([name, n]) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={productFilter.has(name)}
+                  onClick={() => toggleProduct(name)}
+                  className={`max-w-full truncate rounded-full border px-3 py-1 text-xs font-bold transition ${productFilter.has(name) ? 'border-orange-400 bg-orange-500 text-white' : 'border-border bg-background/60 text-foreground hover:bg-secondary'}`}
+                  title={name}
+                >
+                  {productFilter.has(name) ? '✓ ' : ''}{name} <span className="opacity-70">({n})</span>
+                </button>
+              ))}
           </div>
         </div>
       )}
