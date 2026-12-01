@@ -1,4 +1,4 @@
-import { Status4Badge, setStatus4, STATUS4_RETURNED } from '@/components/Status4';
+import { Status4Badge, setStatus4, STATUS4_RETURNED, Status5Badge, setStatus5, STATUS5_CLOSED } from '@/components/Status4';
 import DeliveryTeamsPanel from '@/components/DeliveryTeamsPanel';
 import OrderDetailModal from '@/components/OrderDetailModal';
 import './closures-premium.css';
@@ -4419,6 +4419,20 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                 ↩️ Devuelto a depósito ({selectedGuideIds.size})
               </button>
             )}
+            {canEditFull && selectedGuideIds.size > 0 && (
+              <button
+                type="button"
+                className="nav-btn"
+                style={{ background: '#7c3aed', color: 'white' }}
+                onClick={async () => {
+                  const ids = Array.from(selectedGuideIds);
+                  if (!confirm(`¿Marcar ${ids.length} pedido(s) como CERRADO CON PROVEEDOR (ya le pagaste al proveedor)? No cambia el RENDIDO.`)) return;
+                  if (await setStatus5(ids, STATUS5_CLOSED)) void loadClosures();
+                }}
+              >
+                🤝 Cerrado con proveedor ({selectedGuideIds.size})
+              </button>
+            )}
 
             <button
               type="button"
@@ -4823,7 +4837,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                     <p className="text-[11px] text-sky-400">📅 Reagendado: {dayLabel(String(o.rescheduled_for))}</p>}
                   <div className="text-[11px] font-bold">Retiro
                     <div>{renderRetiro(o)}</div>
-                    <div className="mt-1"><Status4Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /></div>
+                    <div className="mt-1 flex flex-wrap gap-1"><Status4Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /><Status5Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /></div>
                   </div>
                   <label className="text-[11px] font-bold">Estado 2
                     {canEditFull ? (
@@ -5173,7 +5187,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                   </td>
                   <td>
                     {renderRetiro(o, true)}
-                    <div className="mt-1"><Status4Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /></div>
+                    <div className="mt-1 flex flex-wrap gap-1"><Status4Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /><Status5Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /></div>
                   </td>
                   <td>
                     {canEditFull ? (
