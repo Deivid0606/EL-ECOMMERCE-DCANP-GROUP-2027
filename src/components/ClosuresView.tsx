@@ -63,6 +63,9 @@ const dateKeyPY = (value: string | null | undefined) => {
   return year && month && day ? `${year}-${month}-${day}` : '';
 };
 
+/** ↩️ Si el admin / proveedor marcó «Devuelto a depósito» (estado 4), cuenta como DEVUELTO y no como el estado del delivery. */
+const effectiveStatus = (o: any) => (o?.status4 ? 'DEVUELTO A DEPÓSITO' : String(o?.status || 'PENDIENTE'));
+
 const STATUS_1_OPTIONS = [
   'PENDIENTE',
   'EN RUTA',
@@ -1752,7 +1755,12 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
     }
 
     if (selectedStatusList.length > 0) {
-      query = query.in('status', selectedStatusList);
+      // ↩️ Estado 4: «Devuelto a depósito» cuenta como DEVUELTO aunque el delivery haya puesto otro estado.
+      if (selectedStatusList.includes('DEVUELTO A DEPÓSITO')) {
+        query = query.or(`status.in.(${selectedStatusList.map(x => `"${x}"`).join(',')}),status4.not.is.null`);
+      } else {
+        query = query.in('status', selectedStatusList).is('status4', null);
+      }
     }
 
     /*
@@ -2202,7 +2210,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
     () =>
       STATUS_1_OPTIONS.map(status => {
         const statusOrders = filteredOrders.filter(
-          order => order.status === status,
+          order => effectiveStatus(order) === status,
         );
 
         return {
@@ -2219,7 +2227,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
 
   const enRutaFinance = useMemo(() => {
     const enRutaOrders = filteredOrders.filter(
-      order => order.status === 'EN RUTA',
+      order => effectiveStatus(order) === 'EN RUTA',
     );
 
     const totalNeto = enRutaOrders.reduce(

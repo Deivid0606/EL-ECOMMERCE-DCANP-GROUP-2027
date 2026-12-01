@@ -67,7 +67,7 @@ type RouteOrder = {
   day?: string;
 };
 
-const statusOf = (o: RouteOrder) => String(o.status || 'PENDIENTE').toUpperCase();
+const statusOf = (o: RouteOrder) => ((o as any).status4 ? 'DEVUELTO A DEPÓSITO' : String(o.status || 'PENDIENTE').toUpperCase());
 const isOpen = (o: RouteOrder) => OPEN.includes(statusOf(o));
 const itemsOf = (o: RouteOrder): any[] => {
   try {

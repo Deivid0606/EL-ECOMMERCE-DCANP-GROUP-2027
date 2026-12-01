@@ -58,7 +58,7 @@ export default function DeliveryDashboard() {
     let alive = true;
     (async () => {
       setLoading(true);
-      const sel = 'id,order_number,status,total_gs,delivery_fee_gs,city,provider_email,provider_emails_list,assigned_delivery,assigned_at,customer_name';
+      const sel = 'id,order_number,status,status4,total_gs,delivery_fee_gs,city,provider_email,provider_emails_list,assigned_delivery,assigned_at,customer_name';
       const [pending, feeRes, att, subs, monthRes, stockRes] = await Promise.all([
         supabase.from('orders').select(sel).ilike('assigned_delivery', email).in('status', DELIVERED).eq('delivery_settled', false).range(0, 1999),
         (supabase as any).rpc('get_closure_delivery_fees'),
@@ -146,7 +146,7 @@ export default function DeliveryDashboard() {
   const perf = useMemo(() => {
     const count = (from: string, pred: (o: Order) => boolean) => month.filter((o) => pyDay(o.assigned_at) >= from && pred(o)).length;
     const delivered = (o: Order) => DELIVERED.includes(String(o.status || '').toUpperCase());
-    const cancelled = (o: Order) => CANCELLED.includes(String(o.status || '').toUpperCase());
+    const cancelled = (o: Order) => CANCELLED.includes(String((o as any).status4 ? 'DEVUELTO A DEPÓSITO' : o.status || '').toUpperCase());
     const monthTotal = month.length;
     const monthDelivered = count(monthStart, delivered);
     return {
