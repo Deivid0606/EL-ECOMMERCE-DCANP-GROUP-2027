@@ -55,6 +55,7 @@ export default function DeliveryStockPanel({
           .select('assigned_delivery, items_json, sku, product_id, pack_qty')
           .eq('stock_source', 'DELIVERY')
           .in('status', OPEN_STATUSES)
+          .is('status4', null)
           .not('assigned_delivery', 'is', null)
           .limit(5000),
       ]);
