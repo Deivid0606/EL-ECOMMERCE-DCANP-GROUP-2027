@@ -1,3 +1,4 @@
+import { Status4Badge, setStatus4, STATUS4_RETURNED } from '@/components/Status4';
 import DeliveryTeamsPanel from '@/components/DeliveryTeamsPanel';
 import OrderDetailModal from '@/components/OrderDetailModal';
 import './closures-premium.css';
@@ -4404,6 +4405,20 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                 ✓ {selectedGuideIds.size} marcado(s)
               </span>
             )}
+            {canEditFull && selectedGuideIds.size > 0 && (
+              <button
+                type="button"
+                className="nav-btn"
+                style={{ background: '#475569', color: 'white' }}
+                onClick={async () => {
+                  const ids = Array.from(selectedGuideIds);
+                  if (!confirm(`¿Marcar ${ids.length} pedido(s) como DEVUELTO A DEPÓSITO? El estado del delivery no cambia.`)) return;
+                  if (await setStatus4(ids, STATUS4_RETURNED)) void loadClosures();
+                }}
+              >
+                ↩️ Devuelto a depósito ({selectedGuideIds.size})
+              </button>
+            )}
 
             <button
               type="button"
@@ -4808,6 +4823,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                     <p className="text-[11px] text-sky-400">📅 Reagendado: {dayLabel(String(o.rescheduled_for))}</p>}
                   <div className="text-[11px] font-bold">Retiro
                     <div>{renderRetiro(o)}</div>
+                    <div className="mt-1"><Status4Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /></div>
                   </div>
                   <label className="text-[11px] font-bold">Estado 2
                     {canEditFull ? (
@@ -5157,6 +5173,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                   </td>
                   <td>
                     {renderRetiro(o, true)}
+                    <div className="mt-1"><Status4Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /></div>
                   </td>
                   <td>
                     {canEditFull ? (
