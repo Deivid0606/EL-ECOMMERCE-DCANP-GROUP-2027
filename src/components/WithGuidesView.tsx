@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { quickReportUrl } from '@/lib/waMessages';
 import { useProviderScope } from '@/lib/providerScope';
 import { supabase } from '@/integrations/supabase/client';
 import { fetchAllRows } from '@/lib/fetchAllRows';
@@ -763,6 +764,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
       separator,
       `Vendedor: ${o.created_by || ''}`,
       `Proveedor: ${o.provider_emails_list || o.provider_email || '—'}`,
+      `➡️ Reporte rápido (repartidor): ${quickReportUrl(String(o.order_number || o.id))}`,
     ].filter(line => line !== null && line !== undefined).join('\n');
   };
 
