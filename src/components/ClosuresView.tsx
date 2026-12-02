@@ -2468,6 +2468,11 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
       toast.error('Los repartidores no pueden cambiar a DEVUELTO A DEPÓSITO');
       return;
     }
+    // ↩️ DEVUELTO A DEPÓSITO va por el Estado 4 (no pisa el estado que puso el delivery).
+    if (newStatus === 'DEVUELTO A DEPÓSITO') {
+      if (await setStatus4([orderId], STATUS4_RETURNED)) void loadClosures();
+      return;
+    }
 
     if (isDelivery && ['NO CONTESTA', 'CANCELADO', 'CANCELÓ POR WHATSAPP'].includes(newStatus)) {
       setStatusChangeModal({
@@ -2562,6 +2567,13 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
 
     if (isDelivery && bulkStatus === 'DEVUELTO A DEPÓSITO') {
       toast.error('Los repartidores no pueden cambiar a DEVUELTO A DEPÓSITO');
+      return;
+    }
+
+    // ↩️ DEVUELTO A DEPÓSITO va por el Estado 4 (no pisa el estado que puso el delivery).
+    if (bulkStatus === 'DEVUELTO A DEPÓSITO') {
+      if (!confirm(`¿Marcar ${ids.length} pedido(s) como DEVUELTO A DEPÓSITO? El estado del delivery no cambia.`)) return;
+      if (await setStatus4(ids, STATUS4_RETURNED)) void loadClosures();
       return;
     }
 
