@@ -120,6 +120,20 @@ export default function Index() {
 
   const { mode: layoutMode, setMode: setLayoutMode, effective: layout } = useLayoutMode();
 
+  // Volver al link que abrió antes de ingresar (ej. reporte rápido #/r/<pedido>).
+  useEffect(() => {
+    if (!profile?.approved) return;
+    try {
+      const back = localStorage.getItem('dcanp-after-login');
+      if (back && back.startsWith('#/') && back.length > 2) {
+        localStorage.removeItem('dcanp-after-login');
+        window.location.hash = back;
+      }
+    } catch {
+      // ignorar
+    }
+  }, [profile?.approved]);
+
   const [currentView, setCurrentView] = useState<ViewName>(
     () => (isCreateOrderLink() ? 'order' : 'auth')
   );

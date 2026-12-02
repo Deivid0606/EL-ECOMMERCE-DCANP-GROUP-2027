@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   BrowserRouter,
@@ -20,6 +20,7 @@ import NotFound from "./pages/NotFound.tsx";
 
 import AssignOrdersView from "./components/AssignOrdersView.tsx";
 import QRScannerView from "./components/QRScannerView.tsx";
+import QuickReportView from "./components/QuickReportView.tsx";
 import ProductsView from "./components/ProductsView.tsx";
 import PublicLandingPage from "./components/PublicLandingPage.tsx";
 import { isStorePublicHostname } from "./lib/storefrontUrls";
@@ -73,12 +74,26 @@ function PreviewLandingRoute() {
   return <PublicLandingPage pageId={id} preview />;
 }
 
+// Sin sesión: se guarda adónde quería ir (ej. el link de reporte rápido) y se va al ingreso;
+// después de ingresar, Index lo lleva de vuelta.
+function GoLogin() {
+  useEffect(() => {
+    try {
+      localStorage.setItem('dcanp-after-login', window.location.hash);
+    } catch {
+      // ignorar
+    }
+    window.location.hash = '#/';
+  }, []);
+  return <div className="p-6 text-sm">Iniciá sesión para continuar…</div>;
+}
+
 // Las rutas QR / productos son accesibles por URL directa. No pueden montar
 // componentes que consultan datos hasta verificar aprobación vigente.
 function PrivateRoute({ children }: { children: ReactNode }) {
   const { user, profile, loading, signOut } = useAuth();
   if (loading) return <div className="p-6 text-sm">Verificando acceso…</div>;
-  if (!user) return <div className="p-6 text-sm">Iniciá sesión para continuar.</div>;
+  if (!user) return <GoLogin />;
   if (!profile || !profile.approved) {
     return (
       <div className="mx-auto max-w-lg p-8 text-center">
@@ -133,6 +148,11 @@ const App = () => (
             <Route
               path="/qr"
               element={<PrivateRoute><QRScannerView /></PrivateRoute>}
+            />
+
+            <Route
+              path="/r/:id"
+              element={<PrivateRoute><QuickReportView /></PrivateRoute>}
             />
 
             <Route
