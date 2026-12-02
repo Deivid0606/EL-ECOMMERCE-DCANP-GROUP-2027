@@ -1,4 +1,5 @@
 import { Status4Badge, setStatus4, STATUS4_RETURNED, Status5Badge, setStatus5, STATUS5_CLOSED } from '@/components/Status4';
+import PhotoPicker from '@/components/PhotoPicker';
 import { quickReportUrl } from '@/lib/waMessages';
 import DeliveryTeamsPanel from '@/components/DeliveryTeamsPanel';
 import OrderDetailModal from '@/components/OrderDetailModal';
@@ -392,17 +393,13 @@ function StatusChangeModal({
             <label className="block text-sm font-medium mb-2">
               {newStatus === 'CANCELÓ POR WHATSAPP' ? 'Captura del chat de WhatsApp' : 'Captura de pantalla'} <span className="text-red-500">*</span>
             </label>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={handleFileChange}
-              className="app-input w-full"
+            <PhotoPicker
+              file={attachment}
+              onFile={(f) => {
+                setAttachment(f);
+                setPreview(null);
+              }}
             />
-            {preview && (
-              <div className="mt-2">
-                <img src={preview} alt="Preview" className="max-h-32 rounded-lg border" />
-              </div>
-            )}
           </div>
         </div>
 
