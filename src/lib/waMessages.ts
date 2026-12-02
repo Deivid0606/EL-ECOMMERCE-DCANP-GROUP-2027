@@ -98,22 +98,65 @@ export function orderGuideText(order: any, phone: string) {
   return `${detail}\n\n${delivery}`;
 }
 
+// ⏰ Aviso amable del plazo: la entrega se hace en el día o, como máximo, al día siguiente.
+const ETAS = [
+  '⏰ Le cuento que las entregas se realizan *en el día* o, como máximo, *al día siguiente*. ¡Gracias por su paciencia!',
+  '⏰ Su pedido se entrega *hoy mismo* o, a más tardar, *mañana*. Le aviso apenas esté en camino.',
+  '⏰ Trabajamos para entregarle *en el día*; si no llegamos, se lo llevamos *al día siguiente* sin falta.',
+  '⏰ La entrega es *en el transcurso del día* o, como máximo, *al día siguiente*. ¡Muchas gracias por esperarnos!',
+  '⏰ Le comento con gusto: entregamos *el mismo día* o, a más tardar, *al día siguiente*.',
+  '⏰ Para su tranquilidad: su compra le llega *hoy* o, como máximo, *mañana*. ¡Gracias por elegirnos!',
+];
+
+const EXTRAS = [
+  '',
+  'Cualquier duda, estoy a su disposición.',
+  'Espero que esté teniendo un lindo día.',
+  'Gracias por confiar en nosotros.',
+  'Si prefiere otro horario, me avisa sin problema.',
+  'Será un gusto atenderle.',
+];
+
+const REPORT_TITLES = ['➡️ Repartidor · reporte rápido:', '➡️ Uso del repartidor (reportar):', '➡️ Reporte de entrega (repartidor):'];
+
+const pick = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
+// Código corto distinto en cada mensaje: así ningún mensaje es igual a otro (evita spam).
+const refCode = () => {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let c = '';
+  for (let i = 0; i < 5; i++) c += abc[Math.floor(Math.random() * abc.length)];
+  return c;
+};
+
+/** Link para que el delivery reporte el pedido con un toque (#/r/<id>). */
+export const quickReportUrl = (orderId: string) => {
+  const origin = /^https?:/i.test(window.location.origin) && !/localhost|capacitor/i.test(window.location.origin)
+    ? window.location.origin
+    : 'https://www.el-ecommercedcanpgroup.com';
+  return `${origin}/#/r/${orderId}`;
+};
+
 /**
- * Mensaje número `index` de una tanda: mensajes seguidos nunca repiten el mismo
- * saludo, pedido de ubicación ni cierre. Con `trackUrl` suma el link de
- * seguimiento; con `hasLocation` confirma la ubicación en vez de pedirla.
+ * Mensaje al cliente. `index` asegura que mensajes seguidos de una tanda no
+ * repitan el saludo; el resto de las frases se eligen al azar y cada mensaje
+ * lleva un código propio, así nunca salen dos iguales. Con `trackUrl` suma el
+ * link de seguimiento; con `hasLocation` confirma la ubicación en vez de pedirla.
+ * Al pie va el link de reporte rápido para el delivery.
  */
 export function customerMessageVariant(order: any, phone: string, index: number, trackUrl?: string | null, hasLocation = false) {
   const name = firstName(order?.customer_name);
-  const greeting = GREETINGS[index % GREETINGS.length](name)
+  const greeting = GREETINGS[(index + Math.floor(Math.random() * 3)) % GREETINGS.length](name)
     .split('\n')
     .map((l, i) => (i === 0 ? centered(l) : l))
     .join('\n');
-  const ask = hasLocation ? CONFIRMS[index % CONFIRMS.length] : ASKS[(index * 2 + 1) % ASKS.length];
-  const closing = CLOSINGS[(index * 3 + 2) % CLOSINGS.length];
-  const blocks = [greeting, orderGuideText(order, phone), ask];
-  if (trackUrl) blocks.push(`${TRACK_TITLES[index % TRACK_TITLES.length]}\n${trackUrl}`);
+  const ask = hasLocation ? pick(CONFIRMS) : pick(ASKS);
+  const extra = pick(EXTRAS);
+  const closing = pick(CLOSINGS);
+  const blocks = [greeting, orderGuideText(order, phone), pick(ETAS), extra ? `${ask}\n${extra}` : ask];
+  if (trackUrl) blocks.push(`${pick(TRACK_TITLES)}\n${trackUrl}`);
   blocks.push(`${LINE}\n${centered(closing)}`);
+  if (order?.id) blocks.push(`_${pick(REPORT_TITLES)}_\n${quickReportUrl(String(order.id))}`);
+  blocks.push(`_Ref. ${refCode()}_`);
   // Una línea en blanco entre cada bloque para que se lea ordenado.
   return blocks.join('\n\n');
 }
