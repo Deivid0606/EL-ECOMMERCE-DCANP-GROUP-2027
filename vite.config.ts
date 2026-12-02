@@ -3,6 +3,15 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 
+// 🔄 Identificador de esta versión: la app lo compara con /version.json para recargarse sola.
+const BUILD_ID = String(Date.now());
+const versionFile = () => ({
+  name: "dcanp-version-file",
+  generateBundle(this: any) {
+    this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ v: BUILD_ID }) });
+  },
+});
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
@@ -12,7 +21,8 @@ export default defineConfig(({ mode }) => ({
       overlay: false,
     },
   },
-  plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
+  plugins: [react(), versionFile(), mode === "development" && componentTagger()].filter(Boolean),
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
