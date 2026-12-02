@@ -42,6 +42,7 @@ const TrackingPage = lazy(() => import('@/components/TrackingPage'));
 const RoutePage = lazy(() => import('@/components/RoutePage'));
 const LiveLocationSharer = lazy(() => import('@/components/LiveLocationSharer'));
 const AppSetupGuard = lazy(() => import('@/components/AppSetupGuard'));
+const OrderTransferInbox = lazy(() => import('@/components/OrderTransferInbox'));
 const ClosureReminderBanner = lazy(() => import('@/components/ClosureReminderBanner'));
 const LocationDialogHost = lazy(() => import('@/components/LocationDialog'));
 const StoreOrderTabBridge = lazy(() =>
@@ -525,6 +526,13 @@ export default function Index() {
       {['DELIVERY', 'ADMIN', 'PROVEEDOR'].includes(String(profile.role || '')) && (
         <Suspense fallback={null}>
           <LiveLocationSharer askOnOpen={String(profile.role || '') === 'DELIVERY'} />
+        </Suspense>
+      )}
+
+      {/* 🔁 Solicitudes de traspaso de pedidos entre deliverys */}
+      {['DELIVERY', 'ADMIN', 'PROVEEDOR'].includes(String(profile.role || '')) && (
+        <Suspense fallback={null}>
+          <OrderTransferInbox />
         </Suspense>
       )}
 

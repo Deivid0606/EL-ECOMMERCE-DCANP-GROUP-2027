@@ -623,6 +623,13 @@ export default function ClosuresView() {
   const canEditFull = isAdmin || isSupplier;
   const canEditStatus1 = isAdmin || isSupplier || isDelivery || isVendedor;
   const canManageRendicion = isAdmin || isSupplier;
+  // 🤝 Estado 5 sólo en pedidos de OTRO proveedor que gestiona este proveedor (su equipo de delivery).
+  const canCloseWithProvider = (o: any) => {
+    const prov = String(o?.provider_email || '').trim().toLowerCase();
+    const owner = String(o?.delivery_owner || '').trim().toLowerCase();
+    if (isAdmin) return Boolean(owner) && owner !== prov;
+    return isSupplier && Boolean(prov) && prov !== String(myEmail || '').trim().toLowerCase();
+  };
   const canViewRendicion = isAdmin || isSupplier || isDelivery;
   const canMarkContacted = isAdmin || isDelivery || isSupplier;
   const canBulkStatus = isAdmin || isSupplier || isDelivery;
@@ -4439,18 +4446,19 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                 ↩️ Devuelto a depósito ({selectedGuideIds.size})
               </button>
             )}
-            {canEditFull && selectedGuideIds.size > 0 && (
+            {canEditFull && selectedGuideOrders.some(canCloseWithProvider) && (
               <button
                 type="button"
                 className="nav-btn"
                 style={{ background: '#7c3aed', color: 'white' }}
+                title="Sólo los pedidos de otro proveedor que gestiona tu equipo"
                 onClick={async () => {
-                  const ids = Array.from(selectedGuideIds);
+                  const ids = selectedGuideOrders.filter(canCloseWithProvider).map((o: any) => o.id);
                   if (!confirm(`¿Marcar ${ids.length} pedido(s) como CERRADO CON PROVEEDOR (ya le pagaste al proveedor)? No cambia el RENDIDO.`)) return;
                   if (await setStatus5(ids, STATUS5_CLOSED)) void loadClosures();
                 }}
               >
-                🤝 Cerrado con proveedor ({selectedGuideIds.size})
+                🤝 Cerrado con proveedor ({selectedGuideOrders.filter(canCloseWithProvider).length})
               </button>
             )}
 
@@ -4857,7 +4865,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                     <p className="text-[11px] text-sky-400">📅 Reagendado: {dayLabel(String(o.rescheduled_for))}</p>}
                   <div className="text-[11px] font-bold">Retiro
                     <div>{renderRetiro(o)}</div>
-                    <div className="mt-1 flex flex-wrap gap-1"><Status4Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /><Status5Badge order={o} canEdit={canEditFull} mode="badge" onChanged={() => void loadClosures()} /></div>
+                    <div className="mt-1 flex flex-wrap gap-1"><Status4Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /><Status5Badge order={o} canEdit={canCloseWithProvider(o)} mode="badge" onChanged={() => void loadClosures()} /></div>
                   </div>
                   <label className="text-[11px] font-bold">Estado 2
                     {canEditFull ? (
@@ -4887,7 +4895,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                   {(isAdmin || isSupplier) && isSettled && (
                     <button type="button" className="nav-btn !px-2 !py-1 !text-[11px]" onClick={() => void unmarkRendido([o.id])}>↩️ Quitar rendido</button>
                   )}
-                  {canEditFull && <Status5Badge order={o} canEdit mode="button" onChanged={() => void loadClosures()} />}
+                  {canCloseWithProvider(o) && <Status5Badge order={o} canEdit mode="button" onChanged={() => void loadClosures()} />}
                 </div>
               </article>
             );
@@ -5208,7 +5216,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                   </td>
                   <td>
                     {renderRetiro(o, true)}
-                    <div className="mt-1 flex flex-wrap gap-1"><Status4Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /><Status5Badge order={o} canEdit={canEditFull} mode="badge" onChanged={() => void loadClosures()} /></div>
+                    <div className="mt-1 flex flex-wrap gap-1"><Status4Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /><Status5Badge order={o} canEdit={canCloseWithProvider(o)} mode="badge" onChanged={() => void loadClosures()} /></div>
                   </td>
                   <td>
                     {canEditFull ? (
@@ -5252,7 +5260,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                         {isSettled && (
                           <span className="text-xs font-bold" style={{ color: '#4ade80' }}>RENDIDO</span>
                         )}
-                        {canEditFull && <Status5Badge order={o} canEdit mode="button" onChanged={() => void loadClosures()} />}
+                        {canCloseWithProvider(o) && <Status5Badge order={o} canEdit mode="button" onChanged={() => void loadClosures()} />}
                         {isSettled && (isAdmin || isSupplier) && (
                           <button
                             type="button"
