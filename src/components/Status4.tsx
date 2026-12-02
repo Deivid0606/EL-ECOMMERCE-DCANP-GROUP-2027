@@ -78,8 +78,6 @@ export function Status4Badge({ order, canEdit = false, onChanged }: { order: any
  */
 export const STATUS5_CLOSED = 'CERRADO CON PROVEEDOR';
 
-const isDelivered = (o: any) => ['ENTREGADO', 'ENCOMIENDA ENTREGADA'].includes(String(o?.status || '').toUpperCase());
-
 export async function setStatus5(ids: string[], value: string | null) {
   const { data, error } = await (supabase as any).rpc('set_order_status5', { p_ids: ids, p_value: value });
   if (error) {
@@ -92,10 +90,15 @@ export async function setStatus5(ids: string[], value: string | null) {
   return n;
 }
 
-export function Status5Badge({ order, canEdit = false, onChanged }: { order: any; canEdit?: boolean; onChanged?: () => void }) {
+/**
+ * mode «badge»: sólo la insignia (con ✕ si puede editar). mode «button»: sólo el botón
+ * «Cerrar con proveedor» (va junto a RENDIDO en cada pedido). Sin mode: las dos cosas.
+ */
+export function Status5Badge({ order, canEdit = false, onChanged, mode }: { order: any; canEdit?: boolean; onChanged?: () => void; mode?: 'badge' | 'button' }) {
   const [busy, setBusy] = useState(false);
   const closed = String(order?.status5 || '').toUpperCase() === STATUS5_CLOSED;
-  if (!closed && !(canEdit && isDelivered(order))) return null;
+  if (closed && mode === 'button') return null;
+  if (!closed && (!canEdit || mode === 'badge')) return null;
   if (closed) {
     return (
       <span className="inline-flex items-center gap-1.5">
