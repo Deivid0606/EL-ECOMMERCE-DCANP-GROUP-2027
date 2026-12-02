@@ -1,3 +1,4 @@
+import { installAutoUpdate } from './lib/autoUpdate';
 import "./lib/recoveryFlag";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
@@ -24,4 +25,5 @@ if (!rootElement) {
   throw new Error("No se encontró el elemento #root");
 }
 
+installAutoUpdate();
 createRoot(rootElement).render(<App />);
