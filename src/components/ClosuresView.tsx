@@ -4845,7 +4845,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                     <p className="text-[11px] text-sky-400">📅 Reagendado: {dayLabel(String(o.rescheduled_for))}</p>}
                   <div className="text-[11px] font-bold">Retiro
                     <div>{renderRetiro(o)}</div>
-                    <div className="mt-1 flex flex-wrap gap-1"><Status4Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /><Status5Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /></div>
+                    <div className="mt-1 flex flex-wrap gap-1"><Status4Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /><Status5Badge order={o} canEdit={canEditFull} mode="badge" onChanged={() => void loadClosures()} /></div>
                   </div>
                   <label className="text-[11px] font-bold">Estado 2
                     {canEditFull ? (
@@ -4875,6 +4875,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                   {(isAdmin || isSupplier) && isSettled && (
                     <button type="button" className="nav-btn !px-2 !py-1 !text-[11px]" onClick={() => void unmarkRendido([o.id])}>↩️ Quitar rendido</button>
                   )}
+                  {canEditFull && <Status5Badge order={o} canEdit mode="button" onChanged={() => void loadClosures()} />}
                 </div>
               </article>
             );
@@ -5195,7 +5196,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                   </td>
                   <td>
                     {renderRetiro(o, true)}
-                    <div className="mt-1 flex flex-wrap gap-1"><Status4Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /><Status5Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /></div>
+                    <div className="mt-1 flex flex-wrap gap-1"><Status4Badge order={o} canEdit={canEditFull} onChanged={() => void loadClosures()} /><Status5Badge order={o} canEdit={canEditFull} mode="badge" onChanged={() => void loadClosures()} /></div>
                   </td>
                   <td>
                     {canEditFull ? (
@@ -5239,6 +5240,7 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
                         {isSettled && (
                           <span className="text-xs font-bold" style={{ color: '#4ade80' }}>RENDIDO</span>
                         )}
+                        {canEditFull && <Status5Badge order={o} canEdit mode="button" onChanged={() => void loadClosures()} />}
                         {isSettled && (isAdmin || isSupplier) && (
                           <button
                             type="button"
