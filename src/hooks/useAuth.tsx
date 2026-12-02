@@ -24,6 +24,28 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
+// 🔒 Sesión que no se cierra sola: se recuerda el último perfil verificado de este usuario
+// para que un corte de internet (o el celular que despierta) no muestre la pantalla de
+// ingreso. Los datos igual los protege el servidor; si el admin desactiva la cuenta, se
+// cierra en la próxima verificación que SÍ responda.
+const PROFILE_CACHE = 'dcanp-profile-v2';
+const readCachedProfile = (userId: string): UserProfile | null => {
+  try {
+    const p = JSON.parse(localStorage.getItem(PROFILE_CACHE) || 'null');
+    return p && p.user_id === userId ? (p as UserProfile) : null;
+  } catch {
+    return null;
+  }
+};
+const writeCachedProfile = (p: UserProfile | null) => {
+  try {
+    if (p) localStorage.setItem(PROFILE_CACHE, JSON.stringify(p));
+    else localStorage.removeItem(PROFILE_CACHE);
+  } catch {
+    // almacenamiento no disponible
+  }
+};
+
 // No confiar en perfiles persistidos: el rol/approved del usuario puede
 // haber sido revocado desde otro dispositivo mientras la sesión sigue activa.
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -43,33 +65,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ]);
       if (request !== requestRef.current || currentUserRef.current !== userId) return;
       if (profileRes.error || roleRes.error) {
-        console.warn('No fue posible verificar permisos del usuario:', profileRes.error || roleRes.error);
-        // Sin verificación vigente, no exponer ninguna pantalla con datos.
-        queryClient.clear();
-        setProfile(null);
+        // Error de red / del servidor: NO se cierra la sesión. Se mantiene el último perfil
+        // verificado y se vuelve a intentar en la próxima verificación.
+        console.warn('No fue posible verificar permisos del usuario (se reintenta):', profileRes.error || roleRes.error);
+        const cached = readCachedProfile(userId);
+        if (cached) setProfile((prev) => prev || cached);
         return;
       }
       const data = profileRes.data;
       const role = roleRes.data;
       if (!data || !role) {
         queryClient.clear();
+        writeCachedProfile(null);
         setProfile(null);
         return;
       }
       if (role.approved !== true) queryClient.clear();
-      setProfile({
+      const next: UserProfile = {
         email: data.email,
         name: data.name,
         role: role.role || null,
         approved: role.approved === true,
         user_id: userId,
         sheet_url: (data as any).sheet_url || null,
-      });
+      };
+      writeCachedProfile(next.approved ? next : null);
+      setProfile(next);
     } catch (error) {
       if (request === requestRef.current && currentUserRef.current === userId) {
-        console.warn('Falló la validación de permisos:', error);
-        queryClient.clear();
-        setProfile(null);
+        // Sin internet: se mantiene la sesión con el último perfil verificado.
+        console.warn('Falló la validación de permisos (se reintenta):', error);
+        const cached = readCachedProfile(userId);
+        if (cached) setProfile((prev) => prev || cached);
       }
     }
   };
@@ -88,8 +115,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         currentUserRef.current = userId;
         requestRef.current++;
         queryClient.clear();
-        setProfile(null); // Cierra inmediatamente la vista anterior al cambiar usuario.
-        setLoading(Boolean(userId));
+        // Cambio de usuario: se cierra la vista anterior. Si es el mismo usuario de antes
+        // (abrió la app de nuevo), entra directo con su perfil guardado mientras se verifica.
+        const cached = userId ? readCachedProfile(userId) : null;
+        setProfile(cached);
+        setLoading(Boolean(userId) && !cached);
       }
       setUser(sessionUser);
       if (!userId) { setLoading(false); return; }
@@ -99,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') {
+        writeCachedProfile(null);
         void applySession(null);
       } else if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
         // Ejecutar fuera del callback de Auth para no bloquear sus operaciones.
@@ -158,6 +189,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    writeCachedProfile(null);
     currentUserRef.current = null;
     requestRef.current++;
     queryClient.clear();

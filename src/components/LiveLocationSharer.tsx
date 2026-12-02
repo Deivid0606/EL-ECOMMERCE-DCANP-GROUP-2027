@@ -75,12 +75,56 @@ export default function LiveLocationSharer({ askOnOpen = false }: { askOnOpen?: 
       }
       setAskOpen(state === 'denied' || (state === 'prompt' && !snoozed));
     };
+    let remembered = false;
+    try {
+      remembered = localStorage.getItem(GEO_OK_KEY) === '1';
+    } catch {
+      // ignorar
+    }
+    // Ya dio el permiso una vez (o es la app): se toma la ubicación en silencio y no se vuelve a preguntar.
+    // Sólo se muestra el cartel si el celular dice que el permiso está BLOQUEADO.
+    const silentCheck = () =>
+      navigator.geolocation.getCurrentPosition(
+        () => {
+          setPermission('granted');
+          setAskOpen(false);
+          try {
+            localStorage.setItem(GEO_OK_KEY, '1');
+          } catch {
+            // ignorar
+          }
+        },
+        (err) => {
+          if (err.code === err.PERMISSION_DENIED) apply('denied');
+          else setPermission('granted'); // GPS lento o sin señal: no es falta de permiso.
+        },
+        { enableHighAccuracy: false, timeout: 20_000, maximumAge: 300_000 },
+      );
     const perms = (navigator as any).permissions;
-    if (perms?.query) {
+    if (remembered || isNativeApp()) {
+      silentCheck();
+      if (perms?.query) {
+        perms
+          .query({ name: 'geolocation' })
+          .then((st: PermissionStatus) => {
+            status = st;
+            if (st.state === 'denied') apply('denied');
+            st.onchange = () => (st.state === 'denied' ? apply('denied') : st.state === 'granted' && setPermission('granted'));
+          })
+          .catch(() => undefined);
+      }
+    } else if (perms?.query) {
       perms
         .query({ name: 'geolocation' })
         .then((st: PermissionStatus) => {
           status = st;
+          if (st.state === 'granted') {
+            try {
+              localStorage.setItem(GEO_OK_KEY, '1');
+            } catch {
+              // ignorar
+            }
+          }
           apply(st.state as GeoPermission);
           st.onchange = () => apply(st.state as GeoPermission);
         })
