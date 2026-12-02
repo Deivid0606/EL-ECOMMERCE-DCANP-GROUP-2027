@@ -1,4 +1,5 @@
 import { Status4Badge, setStatus4, STATUS4_RETURNED, Status5Badge, setStatus5, STATUS5_CLOSED } from '@/components/Status4';
+import { quickReportUrl } from '@/lib/waMessages';
 import DeliveryTeamsPanel from '@/components/DeliveryTeamsPanel';
 import OrderDetailModal from '@/components/OrderDetailModal';
 import './closures-premium.css';
@@ -246,6 +247,7 @@ const buildGuideText = (order: any) => {
     'Productos:',
     itemsText,
     `Total: Gs ${nf(Number(order?.total_gs || 0))}`,
+    `➡️ Reporte rápido (repartidor): ${quickReportUrl(String(order?.order_number || order?.id || ''))}`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -298,6 +300,7 @@ const buildWhatsAppMessage = (order: any) => {
     productsText,
     // El único importe que se muestra es el total final del pedido.
     `Total: Gs ${nf(Number(order?.total_gs || 0))}`,
+    `➡️ Reporte rápido (repartidor): ${quickReportUrl(String(order?.order_number || order?.id || ''))}`,
   ]
     .filter(Boolean)
     .join('\n');

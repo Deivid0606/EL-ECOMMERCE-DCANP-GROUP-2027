@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { quickReportUrl } from '@/lib/waMessages';
 import { useProviderScope, useScopeReload } from '@/lib/providerScope';
 import { dayLabel, useRescheduleDialog } from '@/components/RescheduleDialog';
 import { createPortal } from 'react-dom';
@@ -1257,6 +1258,7 @@ export default function OrdersView() {
         separator,
         `Vendedor: ${o.created_by || ''}`,
         `Proveedor: ${o.provider_email || 'Sin proveedor'}`,
+        `➡️ Reporte rápido (repartidor): ${quickReportUrl(String(o.order_number || o.id))}`,
       ].filter(line => line !== null && line !== undefined).join('\n');
 
       setGuideText(text);
@@ -1325,6 +1327,7 @@ export default function OrdersView() {
         separator,
         `Vendedor: ${o.created_by || ''}`,
         `Proveedor: ${o.provider_email || 'Sin proveedor'}`,
+        `➡️ Reporte rápido (repartidor): ${quickReportUrl(String(o.order_number || o.id))}`,
       ].filter(line => line !== null && line !== undefined).join('\n');
     }).join('\n\n');
 
