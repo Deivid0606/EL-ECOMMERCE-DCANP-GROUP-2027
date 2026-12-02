@@ -2,6 +2,7 @@ import AttendanceGate from '@/components/AttendanceGate';
 import { useAuth as useAuthGate } from '@/hooks/useAuth';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { requestOrderTransfer } from '@/components/OrderTransferInbox';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import QrCameraScanner, { orderIdFromQr } from '@/components/QrCameraScanner';
@@ -35,7 +36,7 @@ type Order = {
   assigned_at: string | null;
   qr_scanned_at?: string | null;
 };
-type Flash = { ok: boolean; title: string; lines: string[]; order?: any };
+type Flash = { ok: boolean; title: string; lines: string[]; order?: any; transferId?: string; transferFrom?: string };
 type ScanResult = {
   ok: boolean;
   id?: string;
@@ -49,6 +50,7 @@ type ScanResult = {
   scanned_by?: string;
   status?: string;
   code?: string;
+  can_request?: boolean;
 };
 type Scan = { id: string; ok: boolean; text: string; at: number; order?: any };
 
@@ -158,14 +160,14 @@ function QRScannerViewInner() {
             : res.reason === 'not_yours'
               ? { title: '⛔ No es un pedido tuyo', lines: [label] }
               : { title: '❌ Pedido no encontrado', lines: [label] };
-    setFlash({ ok: false, ...msg });
+    setFlash({ ok: false, ...msg, ...(res.can_request && res.id ? { transferId: res.id, transferFrom: res.delivery || 'el otro delivery' } : {}) });
     log(label, false, msg.title.replace(/^\S+\s/, ''));
   }, []);
 
   useEffect(() => {
     if (!flash) return;
     // Con el botón «Escribir al cliente» el cartel queda más tiempo.
-    const t = window.setTimeout(() => setFlash(null), flash.ok ? (flash.order ? 9000 : 2500) : 4500);
+    const t = window.setTimeout(() => setFlash(null), flash.ok ? (flash.order ? 9000 : 2500) : flash.transferId ? 15000 : 4500);
     return () => window.clearTimeout(t);
   }, [flash]);
 
@@ -284,6 +286,18 @@ function QRScannerViewInner() {
                   {l}
                 </div>
               ))}
+              {!flash.ok && flash.transferId && (
+                <button
+                  type="button"
+                  className="mt-3 rounded-2xl bg-white px-6 py-3 text-base font-black text-rose-700 shadow-xl"
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    if (await requestOrderTransfer(flash.transferId as string)) setFlash(null);
+                  }}
+                >
+                  🔁 Solicitar a {flash.transferFrom} este pedido
+                </button>
+              )}
               {flash.ok && flash.order && (
                 <button
                   type="button"
