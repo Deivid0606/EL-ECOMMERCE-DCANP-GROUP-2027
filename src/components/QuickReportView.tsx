@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import PhotoPicker from '@/components/PhotoPicker';
 import { useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -173,7 +174,7 @@ export default function QuickReportView() {
             <label className="app-label mt-3">¿Qué pasó? *</label>
             <textarea className="app-input" rows={3} value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="Ej: llamé 3 veces y no atiende" />
             <label className="app-label mt-3">Captura (llamadas o chat) *</label>
-            <input type="file" accept="image/*" className="app-input" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+            <PhotoPicker file={file} onFile={setFile} />
             <div className="mt-4 flex gap-2">
               <button className="nav-btn flex-1" disabled={busy} onClick={() => setReport(null)}>
                 Cancelar

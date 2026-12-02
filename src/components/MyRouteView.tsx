@@ -1,4 +1,5 @@
 import AttendanceGate from '@/components/AttendanceGate';
+import PhotoPicker from '@/components/PhotoPicker';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -1193,7 +1194,7 @@ function MyRouteInner() {
             <label className="app-label mt-3">¿Qué pasó? *</label>
             <textarea className="app-input" rows={3} value={reportMsg} onChange={(e) => setReportMsg(e.target.value)} placeholder="Ej: llamé 3 veces y no atiende" />
             <label className="app-label mt-3">Captura (llamadas o chat) *</label>
-            <input type="file" accept="image/*" className="app-input" onChange={(e) => setReportFile(e.target.files?.[0] || null)} />
+            <PhotoPicker file={reportFile} onFile={setReportFile} />
             <div className="mt-4 flex gap-2">
               <button className="nav-btn flex-1" disabled={reportBusy} onClick={() => setReport(null)}>
                 Cancelar

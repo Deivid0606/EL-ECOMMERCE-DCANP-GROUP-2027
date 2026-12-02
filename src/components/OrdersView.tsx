@@ -239,6 +239,10 @@ function StatusChangeModal({
             <label className="block text-sm font-medium mb-2 text-gray-300">
               Captura de pantalla <span className="text-red-500">*</span>
             </label>
+            <label className="mb-2 flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-3 py-3 text-sm font-black text-white shadow-md">
+              📷 Sacar foto con la cámara
+              <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileChange} />
+            </label>
             <div
               className={`border-2 border-dashed rounded-lg p-4 text-center transition-colors ${
                 isDragging ? 'border-blue-500 bg-blue-500/10' : 'border-gray-600'
