@@ -128,12 +128,12 @@ const refCode = () => {
   return c;
 };
 
-/** Link para que el delivery reporte el pedido con un toque (#/r/<id>). */
-export const quickReportUrl = (orderId: string) => {
+/** Link para que el delivery reporte el pedido con un toque (#/r/<número de pedido>). */
+export const quickReportUrl = (ref: string) => {
   const origin = /^https?:/i.test(window.location.origin) && !/localhost|capacitor/i.test(window.location.origin)
     ? window.location.origin
     : 'https://www.el-ecommercedcanpgroup.com';
-  return `${origin}/#/r/${orderId}`;
+  return `${origin}/#/r/${encodeURIComponent(ref)}`;
 };
 
 /**
@@ -155,7 +155,8 @@ export function customerMessageVariant(order: any, phone: string, index: number,
   const blocks = [greeting, orderGuideText(order, phone), pick(ETAS), extra ? `${ask}\n${extra}` : ask];
   if (trackUrl) blocks.push(`${pick(TRACK_TITLES)}\n${trackUrl}`);
   blocks.push(`${LINE}\n${centered(closing)}`);
-  if (order?.id) blocks.push(`_${pick(REPORT_TITLES)}_\n${quickReportUrl(String(order.id))}`);
+  const ref = String(order?.order_number || order?.id || '').trim();
+  if (ref) blocks.push(`_${pick(REPORT_TITLES)}_\n${quickReportUrl(ref)}`);
   blocks.push(`_Ref. ${refCode()}_`);
   // Una línea en blanco entre cada bloque para que se lea ordenado.
   return blocks.join('\n\n');

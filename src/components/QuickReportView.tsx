@@ -28,12 +28,16 @@ export default function QuickReportView() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    // El link lleva el número de pedido (VENTA103900); los links viejos, el id.
+    const ref = decodeURIComponent(id).trim();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref);
     const { data } = await supabase
       .from('orders')
-      .select('id, order_number, customer_name, phone, city, street, status, status4, total_gs, assigned_delivery, rescheduled_for')
-      .eq('id', id)
-      .maybeSingle();
-    setOrder(data || null);
+      .select('id, order_number, customer_name, phone, city, street, status, status4, total_gs, assigned_delivery, rescheduled_for, assigned_at')
+      .eq(isUuid ? 'id' : 'order_number', ref)
+      .order('assigned_at', { ascending: false, nullsFirst: false })
+      .limit(1);
+    setOrder((data && data[0]) || null);
     setLoading(false);
   }, [id]);
   useEffect(() => {
