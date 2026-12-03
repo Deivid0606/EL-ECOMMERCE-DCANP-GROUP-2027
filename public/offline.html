@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sin conexión · DCANP</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #05070c; color: #fff; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  .card { max-width: 360px; margin: 16px; padding: 28px 22px; border-radius: 24px; background: linear-gradient(160deg, #0f172a, #111827); border: 1px solid rgba(255,255,255,.1); text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .icon { font-size: 56px; }
+  h1 { font-size: 22px; margin: 10px 0 6px; }
+  p { color: #94a3b8; font-size: 14px; line-height: 1.5; margin: 6px 0; }
+  button { margin-top: 18px; width: 100%; padding: 14px; border: 0; border-radius: 14px; font-size: 16px; font-weight: 800; color: #fff; background: linear-gradient(90deg, #0ea5e9, #2563eb); }
+  .tips { text-align: left; margin-top: 16px; font-size: 13px; color: #cbd5e1; }
+  .tips li { margin: 4px 0; }
+  #st { margin-top: 10px; font-size: 12px; color: #64748b; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="icon">📶</div>
+  <h1>Sin conexión a internet</h1>
+  <p>La app no pudo conectarse. Se vuelve a conectar sola apenas tengas señal.</p>
+  <button id="retry" type="button">🔄 Reintentar ahora</button>
+  <ul class="tips">
+    <li>Prendé los <b>datos móviles</b> o el <b>Wi-Fi</b>.</li>
+    <li>Si tenés 2 chips, elegí el que tiene saldo para datos.</li>
+    <li>Si sigue igual: Ajustes › Conexiones › <b>DNS privado</b> › Automático o Desactivado.</li>
+  </ul>
+  <div id="st">Reintentando…</div>
+</div>
+<script>
+  var URL_APP = 'https://www.el-ecommercedcanpgroup.com/';
+  var n = 0;
+  function go() { location.href = URL_APP + '?r=' + Date.now(); }
+  function probe() {
+    n++;
+    document.getElementById('st').textContent = 'Reintento automático #' + n + '…';
+    fetch(URL_APP + 'version.json?t=' + Date.now(), { cache: 'no-store', mode: 'no-cors' })
+      .then(function () { go(); })
+      .catch(function () {});
+  }
+  document.getElementById('retry').onclick = go;
+  window.addEventListener('online', go);
+  setInterval(probe, 5000);
+</script>
+</body>
+</html>
