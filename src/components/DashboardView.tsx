@@ -1197,6 +1197,23 @@ const [allOrdersRaw, setAllOrders] = useState<OrderRow[]>(cached?.allOrders || [
     };
   }, [createdOrders, deliveredOrders, settledDeliveredOrders, commissionSummary, pendingRenderByDelivery]);
 
+  // 💰 Ventas y facturación de HOY (no dependen del rango de fechas elegido).
+  const today = useMemo(() => {
+    const day = pyToday();
+    const list = roleFilteredAllOrders.filter((o) => o.created_at && pyDateKey(new Date(o.created_at)) === day);
+    const valid = list.filter((o) => !isCancelled(o));
+    return {
+      count: list.length,
+      valid: valid.length,
+      billed: valid.reduce((sum, o) => sum + Number(o.total_gs || 0), 0),
+      gross: list.reduce((sum, o) => sum + Number(o.total_gs || 0), 0),
+    };
+  }, [roleFilteredAllOrders]);
+  const rangeBilled = useMemo(
+    () => createdOrders.filter((o) => !isCancelled(o)).reduce((sum, o) => sum + Number(o.total_gs || 0), 0),
+    [createdOrders],
+  );
+
   const barData = useMemo(() => {
     const map: Record<string, number> = {};
     createdOrders.forEach((order) => {
@@ -1259,6 +1276,13 @@ const [allOrdersRaw, setAllOrders] = useState<OrderRow[]>(cached?.allOrders || [
               {loading ? 'Cargando...' : 'Actualizar'}
             </button>
           </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <KpiCard title="🛒 Ventas de hoy" value={nf(today.count)} subtitle={`${nf(today.valid)} sin cancelados · ${new Date(pyToday() + 'T12:00:00').toLocaleDateString('es-PY')}`} icon="🛒" tone="violet" />
+          <KpiCard title="💰 Facturación de hoy" value={`${nf(today.billed)} Gs`} subtitle={today.gross !== today.billed ? `Bruto ${nf(today.gross)} Gs (con cancelados)` : 'Ventas del día sin cancelados'} icon="💰" tone="emerald" />
+          <KpiCard title="Ventas del rango" value={nf(kpis.orders)} subtitle={`${dateFrom.split('-').reverse().join('/')} al ${dateTo.split('-').reverse().join('/')}`} icon="📈" tone="blue" />
+          <KpiCard title="Facturación del rango" value={`${nf(rangeBilled)} Gs`} subtitle={`Bruto ${nf(kpis.sold)} Gs (con cancelados)`} icon="🧾" tone="cyan" />
         </div>
 
         <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${
