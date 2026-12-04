@@ -503,11 +503,13 @@ export default function PackingView() {
   const name = useNames([...rows.flatMap((r) => [r.packed_by, r.provider_email]), ...pending.map((p) => p.provider_email)]);
 
   const days = useMemo(() => {
-    const map = new Map<string, { day: string; qty: number; total: number; people: Map<string, { qty: number; total: number }> }>();
+    const map = new Map<string, { day: string; qty: number; total: number; requested: number; paid: number; people: Map<string, { qty: number; total: number }> }>();
     for (const r of rows) {
-      const d = map.get(r.day) || { day: r.day, qty: 0, total: 0, people: new Map() };
+      const d = map.get(r.day) || { day: r.day, qty: 0, total: 0, requested: 0, paid: 0, people: new Map() };
       d.qty += Number(r.qty);
       d.total += Number(r.total_gs);
+      d.requested += Number(r.requested_gs);
+      d.paid += Number(r.paid_gs);
       const k = isDisp ? r.provider_email : r.packed_by;
       const p = d.people.get(k) || { qty: 0, total: 0 };
       p.qty += Number(r.qty);
@@ -678,6 +680,11 @@ export default function PackingView() {
                     <div className="text-sm font-black">
                       📦 {d.qty} · <span className="text-orange-200">Gs {nf(d.total)}</span>
                     </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-2 text-xs font-bold">
+                    <span className="rounded-lg bg-emerald-500/15 px-2 py-1 text-emerald-300">✅ Pagado Gs {nf(d.paid)}</span>
+                    <span className="rounded-lg bg-amber-500/15 px-2 py-1 text-amber-300">⏳ Solicitado Gs {nf(d.requested)}</span>
+                    <span className="rounded-lg bg-slate-800 px-2 py-1 text-slate-300">📦 Sin solicitar Gs {nf(Math.max(0, d.total - d.paid - d.requested))}</span>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {[...d.people.entries()]
