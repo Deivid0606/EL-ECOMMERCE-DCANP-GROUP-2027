@@ -203,13 +203,13 @@ function RequestDetailModal({ req, onClose, name }: { req: Req; onClose: () => v
 }
 
 /** Solicitudes de cobro de empaques: en Comisiones (admin / proveedor) y en la pestaña del despachante. */
-export function PackingRequestsPanel({ mode }: { mode: 'approve' | 'mine' }) {
+export function PackingRequestsPanel({ mode, historyOnly = false }: { mode: 'approve' | 'mine'; historyOnly?: boolean }) {
   const { profile } = useAuth();
   const me = lc(profile?.email);
   const isAdmin = profile?.role === 'ADMIN';
   const [reqs, setReqs] = useState<Req[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<'PENDIENTE' | 'PAGADO' | 'RECHAZADO' | 'TODOS'>(mode === 'approve' ? 'PENDIENTE' : 'TODOS');
+  const [filter, setFilter] = useState<'PENDIENTE' | 'PAGADO' | 'RECHAZADO' | 'TODOS'>(historyOnly ? 'PAGADO' : mode === 'approve' ? 'PENDIENTE' : 'TODOS');
   const [detail, setDetail] = useState<Req | null>(null);
   const [paying, setPaying] = useState<Req | null>(null);
   const [receipt, setReceipt] = useState('');
@@ -232,7 +232,7 @@ export function PackingRequestsPanel({ mode }: { mode: 'approve' | 'mine' }) {
   }, [load]);
 
   const name = useNames(reqs.flatMap((r) => [r.dispatcher_email, r.provider_email]));
-  const shown = reqs.filter((r) => filter === 'TODOS' || r.status === filter);
+  const shown = reqs.filter((r) => historyOnly ? r.status === 'PAGADO' : filter === 'TODOS' || r.status === filter);
   const pendingTotal = reqs.filter((r) => r.status === 'PENDIENTE').reduce((s, r) => s + Number(r.total_gs || 0), 0);
   const paidTotal = reqs.filter((r) => r.status === 'PAGADO').reduce((s, r) => s + Number(r.total_gs || 0), 0);
 
@@ -257,20 +257,23 @@ export function PackingRequestsPanel({ mode }: { mode: 'approve' | 'mine' }) {
     <section className="rounded-2xl border border-orange-500/25 bg-slate-950/70 p-4 text-slate-100">
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 className="text-lg font-black">📦 {mode === 'approve' ? 'Cobros de empaques' : 'Mis solicitudes de cobro'}</h3>
+          <h3 className="text-lg font-black">📦 {historyOnly ? 'Historial de empaques pagados' : mode === 'approve' ? 'Cobros de empaques' : 'Mis solicitudes de cobro'}</h3>
           <p className="text-xs text-slate-400">
-            {mode === 'approve'
-              ? 'Solicitudes de los despachantes. Al aprobar, esos empaques quedan pagados.'
-              : 'Cada solicitud es de un proveedor: él (o el admin) la aprueba y queda pagada.'}
+            {historyOnly
+              ? 'Solo pagos confirmados. Cada registro conserva cantidad, importe y fecha de pago, separados de los saldos pendientes.'
+              : mode === 'approve'
+                ? 'Solicitudes de los despachantes. Al aprobar, esos empaques quedan pagados.'
+                : 'Cada solicitud es de un proveedor: él (o el admin) la aprueba y queda pagada.'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <span className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs font-black text-amber-300">⏳ Pendiente Gs {nf(pendingTotal)}</span>
+          {!historyOnly && <span className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs font-black text-amber-300">⏳ Pendiente Gs {nf(pendingTotal)}</span>}
           <span className="rounded-xl bg-emerald-500/10 px-3 py-2 text-xs font-black text-emerald-300">✅ Pagado Gs {nf(paidTotal)}</span>
+          {historyOnly && <span className="rounded-xl bg-slate-800 px-3 py-2 text-xs font-black">{shown.length} pago(s) registrado(s)</span>}
         </div>
       </div>
       <div className="mb-3 flex flex-wrap gap-2">
-        {(['PENDIENTE', 'PAGADO', 'RECHAZADO', 'TODOS'] as const).map((f) => (
+        {!historyOnly && (['PENDIENTE', 'PAGADO', 'RECHAZADO', 'TODOS'] as const).map((f) => (
           <button key={f} className={`nav-btn !py-1 !text-xs ${filter === f ? 'active' : ''}`} onClick={() => setFilter(f)}>
             {f === 'TODOS' ? 'Todas' : statusLabel(f)} ({f === 'TODOS' ? reqs.length : reqs.filter((r) => r.status === f).length})
           </button>
@@ -283,7 +286,7 @@ export function PackingRequestsPanel({ mode }: { mode: 'approve' | 'mine' }) {
       {loading ? (
         <div className="py-8 text-center text-slate-400">Cargando…</div>
       ) : shown.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-white/10 py-8 text-center text-sm text-slate-500">No hay solicitudes.</div>
+        <div className="rounded-xl border border-dashed border-white/10 py-8 text-center text-sm text-slate-500">{historyOnly ? 'Todavía no hay pagos confirmados en el historial.' : 'No hay solicitudes.'}</div>
       ) : (
         <div className="space-y-2">
           {shown.map((r) => (
@@ -295,11 +298,13 @@ export function PackingRequestsPanel({ mode }: { mode: 'approve' | 'mine' }) {
                 </div>
                 <div className="text-xs text-slate-400">
                   {r.qty} empaque(s) · solicitado {fmtDateTime(r.created_at)}
-                  {r.resolved_at && ` · resuelto ${fmtDateTime(r.resolved_at)}`}
+                  {r.resolved_at && ` · ${r.status === 'PAGADO' ? 'pagado' : 'resuelto'} ${fmtDateTime(r.resolved_at)}`}
+                  {historyOnly && r.resolved_by && <span className="block text-[11px] text-emerald-300">Confirmado por: {name(r.resolved_by)}</span>}
+                  {historyOnly && r.note && <span className="block text-[11px] text-slate-300">Nota: {r.note}</span>}
                 </div>
               </div>
               <div className="text-right">
-                <div className="text-lg font-black text-orange-200">Gs {nf(r.total_gs)}</div>
+                <div className={`text-lg font-black ${r.status === 'PAGADO' ? 'text-emerald-300' : 'text-orange-200'}`}>Gs {nf(r.total_gs)}</div>
                 <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusChip(r.status)}`}>{statusLabel(r.status)}</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -462,7 +467,7 @@ export default function PackingView() {
   const role = profile?.role || '';
   const isAdmin = role === 'ADMIN';
   const isDisp = role === 'DESPACHANTE';
-  const [tab, setTab] = useState<'resumen' | 'cobro' | 'precios'>(isDisp ? 'cobro' : 'resumen');
+  const [tab, setTab] = useState<'resumen' | 'cobro' | 'historial' | 'precios'>(isDisp ? 'cobro' : 'resumen');
   const today = pyDate();
   const [from, setFrom] = useState(pyDate(new Date(Date.now() - 6 * 86400000)));
   const [to, setTo] = useState(today);
@@ -549,6 +554,7 @@ export default function PackingView() {
   const tabs: { id: typeof tab; label: string }[] = [
     { id: 'cobro', label: '💰 Cobrar empaques' },
     { id: 'resumen', label: '📊 Empaques por día' },
+    { id: 'historial', label: '✅ Historial pagado' },
     ...(isAdmin || role === 'PROVEEDOR' ? [{ id: 'precios' as const, label: '💲 Precio por empaque' }] : []),
   ];
 
@@ -620,6 +626,10 @@ export default function PackingView() {
         </>
       )}
 
+      {tab === 'historial' && (
+        <PackingRequestsPanel mode={isDisp ? 'mine' : 'approve'} historyOnly />
+      )}
+
       {tab === 'resumen' && (
         <section className="rounded-2xl border border-white/10 bg-slate-950/70 p-4 text-slate-100">
           <div className="mb-4 flex flex-wrap items-end gap-2">
@@ -639,15 +649,19 @@ export default function PackingView() {
             {[
               ['📦 Hoy', nf(kpi.today), 'text-orange-200'],
               ['📦 En el período', nf(kpi.qty), 'text-orange-200'],
-              ['💰 Monto', `Gs ${nf(kpi.total)}`, 'text-white'],
-              ['⏳ Solicitado', `Gs ${nf(kpi.requested)}`, 'text-amber-300'],
-              ['✅ Pagado', `Gs ${nf(kpi.paid)}`, 'text-emerald-300'],
+              ['💰 Total generado', `Gs ${nf(kpi.total)}`, 'text-white'],
+              ['⏳ Solicitado (sin pagar)', `Gs ${nf(kpi.requested)}`, 'text-amber-300'],
+              ['✅ Ya pagado', `Gs ${nf(kpi.paid)}`, 'text-emerald-300'],
             ].map(([l, v, c]) => (
               <div key={l} className="rounded-xl border border-white/10 bg-slate-900/70 p-3">
                 <div className="text-[10px] font-black uppercase text-slate-400">{l}</div>
                 <div className={`text-xl font-black ${c}`}>{v}</div>
               </div>
             ))}
+          </div>
+          <div className="mb-4 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 text-xs text-emerald-100">
+            ✅ Ya pagado: <b>Gs {nf(kpi.paid)}</b> · ⏳ Solicitado y sin pagar: <b>Gs {nf(kpi.requested)}</b> · 📦 Sin solicitar: <b>Gs {nf(Math.max(0, kpi.total - kpi.requested - kpi.paid))}</b>.
+            <span className="mt-1 block text-slate-400">Estos importes son del período seleccionado por fecha de empaquetado. Para todos los pagos históricos, abrí «Historial pagado».</span>
           </div>
           {loading ? (
             <div className="py-8 text-center text-slate-400">Cargando…</div>
