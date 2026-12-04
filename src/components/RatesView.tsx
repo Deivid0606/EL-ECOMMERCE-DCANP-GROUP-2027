@@ -69,6 +69,7 @@ export default function RatesView() {
   const canManage = role === 'ADMIN' || role === 'PROVEEDOR';
 
   const [fees, setFees] = useState<any[]>([]);
+  const [providerDeliveryEmails, setProviderDeliveryEmails] = useState<string[]>([]);
   const [prices, setPrices] = useState<any[]>([]);
   const [drEmail, setDrEmail] = useState('');
   const [drCities, setDrCities] = useState<string[]>([]);
@@ -87,6 +88,14 @@ export default function RatesView() {
 
   const load = () => {
     supabase.from('delivery_fees').select('*').order('delivery_email').then(({ data }) => setFees(data || []));
+    if (role === 'PROVEEDOR') {
+      supabase.rpc('provider_active_delivery_emails').then(({ data, error }) => {
+        if (error) { console.error('No se pudieron cargar los deliveries con pedidos del proveedor:', error); setProviderDeliveryEmails([]); return; }
+        setProviderDeliveryEmails((data || []).map((row: any) => String(row.delivery_email || '').trim().toLowerCase()).filter(Boolean));
+      });
+    } else {
+      setProviderDeliveryEmails([]);
+    }
     supabase.from('client_prices').select('*').order('city').then(({ data }) => setPrices(data || []));
     (supabase as any).from('provider_city_blocks').select('*').then(({ data }: any) => setBlocks(data || []));
     supabase.from('profiles').select('email, name, user_id').then(async ({ data }) => {
@@ -148,16 +157,12 @@ export default function RatesView() {
   const visibleFees = role === 'PROVEEDOR'
     ? fees.filter(f =>
         f.delivery_email?.toLowerCase() === myEmail.toLowerCase() ||
-        rateUsers.some(
-          user =>
-            user.role === 'DELIVERY' &&
-            String(user.email || '').toLowerCase() ===
-              String(f.delivery_email || '').toLowerCase(),
-        )
+        (rateUsers.some(user => user.role === 'DELIVERY' && String(user.email || '').toLowerCase() === String(f.delivery_email || '').toLowerCase()) && providerDeliveryEmails.includes(String(f.delivery_email || '').trim().toLowerCase()))
       )
     : fees;
 
   const filteredRateUsers = rateUsers.filter(user => {
+    if (role === 'PROVEEDOR' && user.role === 'DELIVERY' && !providerDeliveryEmails.includes(String(user.email || '').trim().toLowerCase())) return false;
     const q = deliverySearch.trim().toLocaleLowerCase('es');
     return !q || [user.name, user.email, user.role].some(
       value => String(value || '').toLocaleLowerCase('es').includes(q),
@@ -393,6 +398,7 @@ export default function RatesView() {
       )}
 
       <div className="border-t border-border pt-5 mb-3">
+        {role === 'PROVEEDOR' && <p className="mb-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 text-xs text-muted-foreground">Solo se muestran tarifas de repartidores que tienen pedidos tuyos pendientes de rendición. Si no hay pedidos asignados, no aparecen sus precios.</p>}
         <DeliveryFeesList
           fees={visibleFees}
           users={rateUsers}
