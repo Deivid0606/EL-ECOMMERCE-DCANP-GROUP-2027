@@ -372,6 +372,35 @@ export default function PublicLandingPage({
   const [platformCoverageStatus, setPlatformCoverageStatus] = useState<"loading" | "ready" | "error">("loading");
   const [selectedOfferId, setSelectedOfferId] = useState("");
   const [deliveryOptionId, setDeliveryOptionId] = useState("");
+  // 📍 «Usar mi ubicación actual»: el link de Google Maps va con el pedido para el delivery.
+  const [gps, setGps] = useState<{ lat: number; lng: number; acc: number } | null>(null);
+  const [gpsState, setGpsState] = useState<"idle" | "loading" | "error">("idle");
+  const [gpsError, setGpsError] = useState("");
+  const gpsLink = gps ? `https://www.google.com/maps/search/?api=1&query=${gps.lat.toFixed(6)},${gps.lng.toFixed(6)}` : "";
+  const useMyLocation = () => {
+    if (!("geolocation" in navigator)) {
+      setGpsState("error");
+      setGpsError("Tu celular no permite compartir la ubicación. Escribí la dirección.");
+      return;
+    }
+    setGpsState("loading");
+    setGpsError("");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGps({ lat: pos.coords.latitude, lng: pos.coords.longitude, acc: Math.round(pos.coords.accuracy || 0) });
+        setGpsState("idle");
+      },
+      (err) => {
+        setGpsState("error");
+        setGpsError(
+          err.code === err.PERMISSION_DENIED
+            ? "No diste permiso de ubicación. Tocá el 🔒 de arriba › Permisos › Ubicación › Permitir, y probá de nuevo."
+            : "No pudimos tomar tu ubicación. Prendé el GPS del celular y probá de nuevo.",
+        );
+      },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+    );
+  };
   const [form, setForm] = useState({
     full_name: "",
     phone: "",
@@ -733,7 +762,11 @@ export default function PublicLandingPage({
         city: form.city.trim(),
         address: form.address.trim(),
         // La entrega elegida queda a la vista en el pedido (observaciones).
-        reference: [deliveryOption ? `🚚 ${deliveryOption.label}${shippingGs ? ` (+Gs ${nf(shippingGs)})` : ""}` : "", form.reference.trim()]
+        reference: [
+          deliveryOption ? `🚚 ${deliveryOption.label}${shippingGs ? ` (+Gs ${nf(shippingGs)})` : ""}` : "",
+          form.reference.trim(),
+          gpsLink ? `📍 Ubicación GPS: ${gpsLink}` : "",
+        ]
           .filter(Boolean)
           .join(" · "),
         source: "landing_page",
@@ -745,6 +778,7 @@ export default function PublicLandingPage({
           quantity_offer_label: selectedOffer?.label || null,
           delivery_option: deliveryOption ? { label: deliveryOption.label, price_gs: shippingGs } : null,
           customer_reference: form.reference.trim() || null,
+          gps: gps ? { lat: gps.lat, lng: gps.lng, accuracy_m: gps.acc, maps_url: gpsLink } : null,
           products_total_gs: total,
         },
       });
@@ -834,6 +868,8 @@ export default function PublicLandingPage({
       address: "",
       reference: "",
     });
+    setGps(null);
+    setGpsState("idle");
   };
 
   if (loading) {
@@ -2114,6 +2150,30 @@ export default function PublicLandingPage({
               <div className="sky-field">
                 <label>Dirección *</label>
                 <input required value={form.address} onChange={(e) => setForm((p) => ({ ...p, address: e.target.value }))} placeholder="Calle y número, o calle y esquina" />
+              </div>
+              <div style={{margin:"2px 0 12px"}}>
+                {gps ? (
+                  <div style={{display:"flex",alignItems:"center",gap:8,padding:"10px 12px",borderRadius:12,background:"#e8f8ee",border:"1px solid #34c27a",color:"#0f5132",fontSize:14,fontWeight:700}}>
+                    <span style={{flex:1}}>✅ Ubicación guardada{gps.acc ? ` (±${gps.acc} m)` : ""}. El repartidor llega directo a tu casa.</span>
+                    <a href={gpsLink} target="_blank" rel="noreferrer" style={{color:"#0f5132",textDecoration:"underline",fontSize:12}}>Ver</a>
+                    <button type="button" onClick={() => setGps(null)} style={{background:"transparent",border:0,color:"#0f5132",fontSize:16,cursor:"pointer"}} aria-label="Quitar ubicación">✕</button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={useMyLocation}
+                    disabled={gpsState === "loading"}
+                    style={{width:"100%",padding:"12px 14px",borderRadius:12,border:"2px solid #2563eb",background:"#eff6ff",color:"#1d4ed8",fontSize:15,fontWeight:800,cursor:"pointer"}}
+                  >
+                    {gpsState === "loading" ? "📍 Buscando tu ubicación…" : "📍 Usar mi ubicación actual"}
+                  </button>
+                )}
+                {gpsState === "error" && gpsError && (
+                  <div style={{marginTop:6,fontSize:12,color:"#b42318",fontWeight:600}}>{gpsError}</div>
+                )}
+                {!gps && gpsState !== "error" && (
+                  <div style={{marginTop:6,fontSize:12,color:"#64748b"}}>Si estás en tu casa, tocá el botón: así el delivery te encuentra más rápido.</div>
+                )}
               </div>
               <div className="sky-field">
                 <label>Referencia</label>
