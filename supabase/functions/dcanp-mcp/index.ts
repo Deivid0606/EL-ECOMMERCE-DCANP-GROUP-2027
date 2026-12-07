@@ -175,7 +175,9 @@ const TOOLS = [
   {
     name: 'crear_landing',
     description:
-      'Crea una landing de Mi Tienda para un producto (diseño por defecto del editor; se puede retocar después en la app). Por defecto queda como BORRADOR; con publicar=true queda publicada en mitienda.el-ecommercedcanpgroup.com.',
+      'Crea una landing de Mi Tienda COMPLETA para un producto: con con_ia=true (por defecto) la IA de la plataforma escribe todos los textos (título, descripción, beneficios, preguntas frecuentes, botón), diseña los banners y crea las imágenes de venta, y la deja lista. Sólo hace falta el SKU (usá listar_productos); no hace falta que inventes textos vos. ' +
+      'La generación tarda 1 a 4 minutos y corre en segundo plano: avisale al usuario y después consultá listar_landings para ver si ya está lista (campo ia). Con publicar=true (por defecto) se publica sola en mitienda.el-ecommercedcanpgroup.com apenas termina; con publicar=false queda como borrador. ' +
+      'Los campos titulo/descripcion/beneficios/precio son opcionales y, si se pasan, reemplazan lo que escriba la IA.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -188,7 +190,16 @@ const TOOLS = [
         precio_gs: { type: 'number', description: 'Precio de venta (por defecto el sugerido)' },
         precio_tachado_gs: { type: 'number', description: 'Precio "antes" tachado (opcional)' },
         whatsapp: { type: 'string', description: 'Número para botón de WhatsApp (opcional)' },
-        publicar: { type: 'boolean', description: 'true = publicar ya; false = borrador (por defecto)' },
+        con_ia: { type: 'boolean', description: 'true (por defecto) = la IA crea textos, banners e imágenes; false = sólo la plantilla base' },
+        imagenes: {
+          type: 'string',
+          enum: ['auto', 'pro', 'banners', 'fotos', 'ninguna'],
+          description: 'auto (por defecto): fotos profesionales con IA + banners si está activado, si no banners diseñados; pro = fotos IA dentro de banners; banners = banners con la foto real; fotos = fotos IA sueltas; ninguna = sólo textos',
+        },
+        publico: { type: 'string', description: 'Público objetivo (opcional), ej. "mamás jóvenes de Asunción"' },
+        tono: { type: 'string', description: 'Tono de los textos (opcional, por defecto "Vendedor y urgente")' },
+        indicaciones: { type: 'string', description: 'Indicaciones extra para la IA (opcional): ofertas reales, datos del producto, qué destacar' },
+        publicar: { type: 'boolean', description: 'true (por defecto) = publicar apenas esté lista; false = dejar como borrador' },
       },
       required: ['sku'],
     },
@@ -627,7 +638,7 @@ async function cargarPedido(tx: Tx, u: User, a: Record<string, unknown>) {
 
 async function listarLandings(tx: Tx, u: User) {
   const rows = await tx`
-    select lp.id::text, lp.name, lp.slug, lp.status, lp.created_at,
+    select lp.id::text, lp.name, lp.slug, lp.status, lp.created_at, lp.config->'aiJob' as ai,
       (select count(*)::int from public.landing_page_orders x where x.landing_page_id = lp.id) as pedidos
     from public.landing_pages lp
     where lower(lp.owner_email) = ${u.email}
@@ -640,6 +651,13 @@ async function listarLandings(tx: Tx, u: User) {
       link: r.status === 'published' ? `${STORE}/${encodeURIComponent(r.slug)}` : `${APP}/#/preview/${r.id}`,
       pedidos_recibidos: r.pedidos,
       creada: r.created_at,
+      ia: r.ai
+        ? r.ai.status === 'generando'
+          ? '⏳ generando (textos, banners e imágenes)…'
+          : r.ai.status === 'error'
+            ? `⚠️ la IA no pudo terminar: ${r.ai.error || 'error'} (quedó la plantilla base como borrador; se puede reintentar)`
+            : `✅ lista${r.ai.detalle ? ` · ${r.ai.detalle}` : ''}`
+        : undefined,
     })),
   };
 }
@@ -728,7 +746,8 @@ async function crearLanding(tx: Tx, u: User, a: Record<string, unknown>) {
 
   const name = String(a.nombre || p.title).trim().slice(0, 120);
   const base = slugify(String(a.slug || p.title)) || `producto-${Date.now()}`;
-  const publish = a.publicar === true;
+  const withAi = a.con_ia !== false;
+  const publish = a.publicar !== false;
   let slug = base;
   for (let i = 2; i < 30; i++) {
     const [taken] = await tx`select 1 from public.landing_pages where slug = ${slug} limit 1`;
@@ -740,13 +759,48 @@ async function crearLanding(tx: Tx, u: User, a: Record<string, unknown>) {
       owner_email: u.email,
       name,
       slug,
-      status: publish ? 'published' : 'draft',
-      config: tx.json(config as any) as any,
-      published_at: publish ? new Date().toISOString() : null,
+      status: publish && !withAi ? 'published' : 'draft',
+      config: tx.json((withAi ? { ...config, aiJob: { status: 'generando', publicar: publish, at: new Date().toISOString() } } : config) as any) as any,
+      published_at: publish && !withAi ? new Date().toISOString() : null,
       updated_at: new Date().toISOString(),
     })}
     returning id::text, slug, status`;
   const link = row.status === 'published' ? `${STORE}/${encodeURIComponent(row.slug)}` : `${APP}/#/preview/${row.id}`;
+  if (withAi) {
+    const overrides = {
+      titulo: a.titulo ? String(a.titulo).slice(0, 160) : '',
+      descripcion: a.descripcion ? String(a.descripcion).slice(0, 600) : '',
+      beneficios: Array.isArray(a.beneficios) && a.beneficios.length,
+    };
+    PENDING_JOBS.push(() =>
+      runAiLanding({
+        landingId: row.id,
+        email: u.email,
+        product: (config.productSnapshots as any[])[0],
+        publish,
+        mode: String(a.imagenes || 'auto'),
+        tone: String(a.tono || 'Vendedor y urgente').slice(0, 100),
+        audience: String(a.publico || '').slice(0, 300),
+        notes: String(a.indicaciones || '').slice(0, 1000),
+        brandColor: config.primaryColor,
+        overrides,
+      }),
+    );
+    const finalLink = publish ? `${STORE}/${encodeURIComponent(row.slug)}` : `${APP}/#/preview/${row.id}`;
+    return {
+      ok: true,
+      nombre: name,
+      estado: 'generando con IA',
+      link: finalLink,
+      vista_previa: `${APP}/#/preview/${row.id}`,
+      producto: p.title,
+      precio_gs: price,
+      texto:
+        `⏳ Estoy creando la landing «${name}» con IA (textos, banners e imágenes). Tarda entre 1 y 4 minutos. ` +
+        (publish ? `Cuando termine se publica sola en: ${finalLink}` : `Queda como borrador para revisar: ${finalLink}`) +
+        `. Consultá listar_landings para ver si ya está lista.`,
+    };
+  }
   return {
     ok: true,
     nombre: name,
@@ -756,6 +810,188 @@ async function crearLanding(tx: Tx, u: User, a: Record<string, unknown>) {
     precio_gs: price,
     texto: `✅ Landing «${name}» ${row.status === 'published' ? 'publicada' : 'creada como borrador'}: ${link}. Se puede editar en la app › Mi Tienda.`,
   };
+}
+
+// ───── Landing con IA (segundo plano): usa las mismas funciones que el editor (ai-landing-copy / ai-landing-image).
+const PENDING_JOBS: (() => Promise<void>)[] = [];
+const FN_BASE = `${Deno.env.get('SUPABASE_URL') || ''}/functions/v1`;
+const blockId = () => `ai-${randHex(6)}`;
+
+async function callAiFn(fn: string, email: string, body: unknown): Promise<any> {
+  const res = await fetch(`${FN_BASE}/${fn}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${Deno.env.get('SUPABASE_ANON_KEY') || ''}`,
+      'x-dcanp-internal': Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '',
+      'x-dcanp-user': email,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok || out?.error) throw new Error(out?.error || `${fn} respondió ${res.status}`);
+  return out;
+}
+
+// Limpia el HTML de un banner: sin scripts/estilos/eventos y sólo imágenes permitidas.
+function cleanBanner(html: string, allowed: Set<string>) {
+  return html
+    .replace(/<(script|style|iframe|object|embed|link|meta)[\s\S]*?(<\/\1>|\/?>)/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript:/gi, '')
+    .replace(/<img\b[^>]*>/gi, (tag) => {
+      const src = tag.match(/\ssrc\s*=\s*["']([^"']+)["']/i)?.[1] || '';
+      return allowed.has(src) ? tag : '';
+    });
+}
+
+async function runAiLanding(job: {
+  landingId: string;
+  email: string;
+  product: any;
+  publish: boolean;
+  mode: string;
+  tone: string;
+  audience: string;
+  notes: string;
+  brandColor: string;
+  overrides: { titulo: string; descripcion: string; beneficios: unknown };
+}) {
+  const sql = postgres(DB_URL, { prepare: false, max: 1, idle_timeout: 5, connect_timeout: 10 });
+  const setJob = async (aiJob: Record<string, unknown>, extra: { config?: any; publish?: boolean } = {}) => {
+    const jobJson = sql.json({ ...aiJob, at: new Date().toISOString() } as any);
+    if (extra.config) {
+      const cfg = sql.json({ ...extra.config, aiJob: { ...aiJob, at: new Date().toISOString() } } as any);
+      await sql`update public.landing_pages set config = ${cfg},
+          status = case when ${!!extra.publish} then 'published' else status end,
+          published_at = case when ${!!extra.publish} then coalesce(published_at, now()) else published_at end,
+          updated_at = now()
+        where id = ${job.landingId}::uuid`;
+    } else {
+      await sql`update public.landing_pages set config = jsonb_set(config, '{aiJob}', ${jobJson}::jsonb), updated_at = now() where id = ${job.landingId}::uuid`;
+    }
+  };
+  try {
+    const main = job.product;
+    const hasOpenAi = !!Deno.env.get('OPENAI_API_KEY');
+    let mode = job.mode;
+    if (mode === 'auto') mode = hasOpenAi ? 'pro' : 'banners';
+    if ((mode === 'pro' || mode === 'fotos') && !hasOpenAi) mode = 'banners';
+    const makeImages = mode === 'pro' || mode === 'fotos';
+    const designBanners = mode === 'pro' || mode === 'banners';
+
+    const { copy } = await callAiFn('ai-landing-copy', job.email, {
+      product: {
+        title: main.title,
+        price: main.price,
+        compareAtPrice: main.compareAtPrice,
+        description: main.description,
+        warranty: main.warranty,
+        images: main.images,
+      },
+      extraProducts: [],
+      photos: [],
+      videoCount: 0,
+      generateImages: makeImages ? 4 : 0,
+      designBanners: designBanners ? 4 : 0,
+      provider: Deno.env.get('ANTHROPIC_API_KEY') ? 'claude' : 'openai',
+      brandColor: job.brandColor,
+      tone: job.tone,
+      audience: job.audience,
+      notes: job.notes,
+    });
+    if (!copy) throw new Error('La IA no devolvió textos');
+
+    // Imágenes nuevas (HERO + 4) en paralelo, con la foto real de referencia.
+    const ideas: { prompt: string; caption: string }[] = makeImages ? (copy.generated_images || []).slice(0, 4) : [];
+    const created: { url: string; caption: string }[] = [];
+    const createdByIndex: (string | null)[] = [];
+    let heroUrl = '';
+    let imageError = '';
+    if (makeImages) {
+      const ref = main.images?.[0] || '';
+      const heroP = copy.hero?.prompt
+        ? callAiFn('ai-landing-image', job.email, { prompt: copy.hero.prompt, hook: copy.hero.hook || '', productTitle: main.title, referenceUrl: ref, quality: 'high' })
+            .then((r) => String(r.url || ''))
+            .catch(() => '')
+        : Promise.resolve('');
+      const results = await Promise.allSettled(
+        ideas.map((idea) =>
+          callAiFn('ai-landing-image', job.email, { prompt: idea.prompt, productTitle: main.title, referenceUrl: ref, quality: mode === 'pro' ? 'high' : 'medium' }),
+        ),
+      );
+      heroUrl = await heroP;
+      results.forEach((r, i) => {
+        if (r.status === 'fulfilled' && r.value?.url) {
+          created.push({ url: r.value.url, caption: ideas[i].caption });
+          createdByIndex[i] = r.value.url;
+        } else if (!imageError) imageError = r.status === 'rejected' ? String((r.reason as Error)?.message || r.reason) : 'sin imagen';
+      });
+    }
+
+    const allowed = new Set<string>([...(main.images || []), ...created.map((c) => c.url)]);
+    const blocks: any[] = [];
+    if (designBanners) {
+      (copy.banners || []).slice(0, 4).forEach((b: { html: string; caption: string }, bi: number) => {
+        const withPhotos = String(b.html || '').replace(/\{\{\s*FOTO_IA_(\d)\s*\}\}/g, (_m, n) => {
+          const idx = Number(n) - 1;
+          return createdByIndex[idx] || createdByIndex[bi] || main.images?.[0] || '';
+        });
+        const html = cleanBanner(withPhotos, allowed);
+        if (!html.trim()) return;
+        blocks.push({ id: blockId(), type: 'custom_html', enabled: true, html, width: 'normal' });
+        if (b.caption?.trim()) blocks.push({ id: blockId(), type: 'text', enabled: true, text: b.caption, align: 'center' });
+      });
+    }
+    if (mode === 'fotos') {
+      for (const img of created) {
+        blocks.push({
+          id: blockId(), type: 'image', enabled: true, url: img.url, alt: main.title, width: 'full', rounded: true,
+          text: img.caption || '', textPosition: 'bottom', textAlign: 'left', blockAlign: 'center',
+          marginTop: 12, marginBottom: 12, imageScale: 100, imageOffsetX: 0, imageOffsetY: 0,
+        });
+      }
+    }
+    for (const sec of (copy.sections || []) as { emoji: string; heading: string; text: string }[]) {
+      blocks.push({ id: blockId(), type: 'heading', enabled: true, text: sec.heading, emoji: sec.emoji, align: 'center', size: 'lg' });
+      blocks.push({ id: blockId(), type: 'text', enabled: true, text: sec.text, align: 'center' });
+    }
+
+    const [row] = await sql`select config from public.landing_pages where id = ${job.landingId}::uuid`;
+    if (!row) return; // la borraron mientras se generaba
+    const prev = row.config || {};
+    const snap = { ...(prev.productSnapshots?.[0] || main) };
+    if (copy.product_description && !job.overrides.descripcion) snap.description = copy.product_description;
+    if (heroUrl) {
+      snap.images = [heroUrl, ...(snap.images || []).filter((u: string) => u !== heroUrl)];
+      snap.media = [{ id: `ai-hero-${randHex(6)}`, type: 'image', url: heroUrl, alt: snap.title }, ...(snap.media || [])];
+    }
+    const next = {
+      ...prev,
+      announcement: copy.announcement || prev.announcement,
+      heroHeadline: job.overrides.titulo || copy.hero_headline || prev.heroHeadline,
+      heroDescription: job.overrides.descripcion || copy.hero_description || prev.heroDescription,
+      buttonText: copy.button_text || prev.buttonText,
+      buttonSubtext: copy.button_subtext || prev.buttonSubtext,
+      checkoutTitle: copy.checkout_title || prev.checkoutTitle,
+      benefits: !job.overrides.beneficios && Array.isArray(copy.benefits) && copy.benefits.length ? copy.benefits : prev.benefits,
+      faq: Array.isArray(copy.faq) && copy.faq.length ? copy.faq : prev.faq,
+      productSnapshots: [snap, ...(prev.productSnapshots || []).slice(1)],
+      contentBlocks: [...blocks, ...(prev.contentBlocks || []).filter((b: any) => !String(b.id).startsWith('ai-'))],
+    };
+    const parts = [
+      blocks.filter((b) => b.type === 'custom_html').length ? `${blocks.filter((b) => b.type === 'custom_html').length} banners` : '',
+      created.length || heroUrl ? `${created.length + (heroUrl ? 1 : 0)} imágenes IA` : '',
+      !hasOpenAi && (job.mode === 'auto' || job.mode === 'pro' || job.mode === 'fotos') ? 'fotos IA no activadas (falta OPENAI_API_KEY): se usaron banners con la foto real' : '',
+      imageError ? `alguna imagen falló: ${imageError}` : '',
+    ].filter(Boolean);
+    await setJob({ status: 'lista', publicar: job.publish, detalle: parts.join(' · ') }, { config: next, publish: job.publish });
+  } catch (e) {
+    console.error('ai landing error', e);
+    await setJob({ status: 'error', publicar: job.publish, error: String((e as Error)?.message || e).slice(0, 300) }).catch(() => undefined);
+  } finally {
+    await sql.end({ timeout: 2 }).catch(() => undefined);
+  }
 }
 
 // Herramientas estándar search/fetch (las usa ChatGPT para conectores y búsqueda profunda).
@@ -1118,6 +1354,7 @@ async function handleRpc(msg: any, user: User, sql: postgres.Sql) {
       return ok({ content: [{ type: 'text', text: `⚠️ La herramienta ${name} no está disponible para tu rol (${user.role}).` }], isError: true });
     }
     try {
+      PENDING_JOBS.length = 0;
       const result = await sql.begin(async (tx) => {
         const claims = JSON.stringify({ sub: user.id, role: 'authenticated', email: user.email });
         await tx`select set_config('request.jwt.claims', ${claims}, true), set_config('request.jwt.claim.sub', ${user.id}, true)`;
@@ -1125,9 +1362,14 @@ async function handleRpc(msg: any, user: User, sql: postgres.Sql) {
         await tx.unsafe("set local statement_timeout = '25s'");
         return runTool(tx, user, name, args);
       });
+      for (const job of PENDING_JOBS.splice(0)) {
+        const p = job().catch((e) => console.error('job error', e));
+        (globalThis as any).EdgeRuntime?.waitUntil?.(p);
+      }
       const text = typeof (result as any)?.texto === 'string' ? `${(result as any).texto}\n\n${JSON.stringify(result, null, 2)}` : JSON.stringify(result, null, 2);
       return ok({ content: [{ type: 'text', text }], structuredContent: result, isError: false });
     } catch (e) {
+      PENDING_JOBS.length = 0;
       const message = e instanceof UserError ? e.message : `No se pudo completar: ${(e as Error)?.message || e}`;
       if (!(e instanceof UserError)) console.error('tool error', name, e);
       return ok({ content: [{ type: 'text', text: `⚠️ ${message}` }], isError: true });
