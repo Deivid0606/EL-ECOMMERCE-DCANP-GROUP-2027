@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import PushSettings from '@/components/PushSettings';
+import McpKeysPanel from '@/components/McpKeysPanel';
 
 const KYC_BUCKET = 'kyc-documents';
 type DocKey = 'id_front_path' | 'id_back_path' | 'selfie_path';
@@ -288,6 +289,7 @@ export default function ProfileView() {
       </div>
 
       <PushSettings />
+      <McpKeysPanel />
     </div>
   );
 }
