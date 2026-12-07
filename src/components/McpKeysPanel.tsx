@@ -1,0 +1,133 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/hooks/useAuth';
+import { toast } from 'sonner';
+
+// 🤖 Conectar con Claude (MCP): cada usuario genera su clave y la pega en Claude como «conector».
+// La URL lleva la clave; quien la tenga puede actuar con TUS permisos, por eso se muestra una sola vez.
+const MCP_BASE = 'https://mnpbwoknqwsjtiyrrxbm.supabase.co/functions/v1/dcanp-mcp';
+
+type KeyRow = { id: string; label: string | null; key_hint: string | null; created_at: string; last_used_at: string | null; revoked_at: string | null };
+
+const fmt = (v: string | null) => (v ? new Date(v).toLocaleString('es-PY', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+
+export default function McpKeysPanel() {
+  const { profile } = useAuth();
+  const [keys, setKeys] = useState<KeyRow[]>([]);
+  const [label, setLabel] = useState('Claude');
+  const [busy, setBusy] = useState(false);
+  const [newUrl, setNewUrl] = useState('');
+  const [open, setOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data } = await (supabase as any)
+      .from('mcp_api_keys')
+      .select('id,label,key_hint,created_at,last_used_at,revoked_at')
+      .is('revoked_at', null)
+      .order('created_at', { ascending: false });
+    setKeys((data as KeyRow[]) || []);
+  }, []);
+
+  useEffect(() => {
+    if (open) void load();
+  }, [open, load]);
+
+  const create = async () => {
+    setBusy(true);
+    try {
+      const { data, error } = await (supabase as any).rpc('create_mcp_key', { p_label: label.trim() || 'Claude' });
+      if (error) throw error;
+      const key = (data as any)?.key;
+      if (!key) throw new Error('No se recibió la clave');
+      setNewUrl(`${MCP_BASE}?key=${key}`);
+      toast.success('Clave creada. Copiá el link ahora: no se vuelve a mostrar.');
+      void load();
+    } catch (e: any) {
+      toast.error(e?.message || 'No se pudo crear la clave');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revoke = async (id: string) => {
+    if (!confirm('¿Desconectar esta clave? Claude dejará de tener acceso con ella.')) return;
+    const { error } = await (supabase as any).rpc('revoke_mcp_key', { p_id: id });
+    if (error) return toast.error(error.message);
+    toast.success('Clave revocada');
+    void load();
+  };
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(newUrl);
+      toast.success('Link copiado');
+    } catch {
+      toast.message('Mantené presionado el link para copiarlo');
+    }
+  };
+
+  if (!profile) return null;
+
+  return (
+    <div className="app-card !p-4 mt-4">
+      <button className="w-full flex items-center justify-between text-left" onClick={() => setOpen((v) => !v)}>
+        <div>
+          <div className="font-extrabold">🤖 Conectar con Claude (IA)</div>
+          <div className="text-xs text-muted-foreground">Cargá pedidos, creá landings y consultá ventas y entregas hablando con Claude.</div>
+        </div>
+        <span className="chip text-[10px]">{open ? 'Cerrar' : 'Abrir'}</span>
+      </button>
+
+      {open && (
+        <div className="mt-3 space-y-3 text-sm">
+          <ol className="list-decimal pl-5 text-xs space-y-1 text-muted-foreground">
+            <li>Tocá <b>Generar link</b> y copialo (se muestra una sola vez).</li>
+            <li>En Claude (claude.ai o la app): <b>Configuración › Conectores › Agregar conector personalizado</b>.</li>
+            <li>Nombre: <b>DCANP</b> · URL: pegá el link. Guardá y activalo en el chat.</li>
+            <li>Pedile por ejemplo: <i>«¿cuánto vendimos hoy?»</i>, <i>«cargá un pedido para Juan Pérez en Lambaré…»</i> o <i>«creá una landing del producto X»</i>.</li>
+          </ol>
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
+            🔐 El link funciona con <b>tus permisos</b>. No lo compartas; si se filtra, revocalo abajo.
+          </div>
+
+          <div className="flex gap-2">
+            <input className="app-input flex-1" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Nombre (ej. Claude celular)" maxLength={60} />
+            <button className="nav-btn active whitespace-nowrap" onClick={create} disabled={busy}>
+              {busy ? 'Generando…' : '🔑 Generar link'}
+            </button>
+          </div>
+
+          {newUrl && (
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-2 space-y-2">
+              <div className="text-xs font-bold text-emerald-300">✅ Tu link de conector (copialo ahora):</div>
+              <textarea className="app-input w-full text-[11px] font-mono" rows={3} readOnly value={newUrl} onFocus={(e) => e.currentTarget.select()} />
+              <div className="flex gap-2">
+                <button className="nav-btn active" onClick={copy}>📋 Copiar</button>
+                <button className="nav-btn" onClick={() => setNewUrl('')}>Listo</button>
+              </div>
+            </div>
+          )}
+
+          <div>
+            <div className="font-bold text-xs mb-1">Claves activas</div>
+            {keys.length === 0 ? (
+              <div className="text-xs text-muted-foreground">No tenés claves activas.</div>
+            ) : (
+              <div className="space-y-1.5">
+                {keys.map((k) => (
+                  <div key={k.id} className="flex items-center justify-between gap-2 rounded-lg border border-border p-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-bold truncate">{k.label || 'Claude'} <span className="font-mono text-muted-foreground">…{k.key_hint}</span></div>
+                      <div className="text-muted-foreground">Creada {fmt(k.created_at)} · Último uso {fmt(k.last_used_at)}</div>
+                    </div>
+                    <button className="nav-btn !py-1 !px-2 text-red-300" onClick={() => revoke(k.id)}>Revocar</button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
