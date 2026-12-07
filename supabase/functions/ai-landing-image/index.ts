@@ -38,8 +38,13 @@ Deno.serve(async (req) => {
   const userClient = createClient(supabaseUrl, Deno.env.get('SUPABASE_ANON_KEY')!, {
     global: { headers: { Authorization: req.headers.get('Authorization') || '' } },
   });
-  const { data: auth } = await userClient.auth.getUser();
-  const email = auth.user?.email?.toLowerCase();
+  // Llamada interna del conector MCP (Claude/ChatGPT) en nombre del usuario.
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+  const internal = !!serviceKey && req.headers.get('x-dcanp-internal') === serviceKey;
+  const { data: auth } = internal ? ({ data: { user: null } } as any) : await userClient.auth.getUser();
+  const email = internal
+    ? (req.headers.get('x-dcanp-user') || '').toLowerCase() || undefined
+    : auth.user?.email?.toLowerCase();
   if (!email) return json({ error: 'Iniciá sesión para usar la IA' }, 401);
 
   const admin = createClient(supabaseUrl, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
