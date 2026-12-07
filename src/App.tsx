@@ -21,6 +21,7 @@ import NotFound from "./pages/NotFound.tsx";
 import AssignOrdersView from "./components/AssignOrdersView.tsx";
 import QRScannerView from "./components/QRScannerView.tsx";
 import QuickReportView from "./components/QuickReportView.tsx";
+import McpAuthorizeView from "./components/McpAuthorizeView.tsx";
 import ProductsView from "./components/ProductsView.tsx";
 import PublicLandingPage from "./components/PublicLandingPage.tsx";
 import { isStorePublicHostname } from "./lib/storefrontUrls";
@@ -153,6 +154,11 @@ const App = () => (
             <Route
               path="/r/:id"
               element={<PrivateRoute><QuickReportView /></PrivateRoute>}
+            />
+
+            <Route
+              path="/mcp-auth"
+              element={<PrivateRoute><McpAuthorizeView /></PrivateRoute>}
             />
 
             <Route

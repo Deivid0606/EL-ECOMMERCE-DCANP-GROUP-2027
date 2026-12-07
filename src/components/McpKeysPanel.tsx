@@ -5,7 +5,8 @@ import { toast } from 'sonner';
 
 // 🤖 Conectar con Claude / ChatGPT (MCP): cada usuario genera su clave y la pega como «conector».
 // La URL lleva la clave; quien la tenga puede actuar con TUS permisos, por eso se muestra una sola vez.
-const MCP_BASE = 'https://mnpbwoknqwsjtiyrrxbm.supabase.co/functions/v1/dcanp-mcp';
+const MCP_BASE = 'https://www.el-ecommercedcanpgroup.com/mcp';
+const MCP_PUBLIC = MCP_BASE;
 
 // Cada rol tiene su propio MCP (herramientas distintas según lo que puede hacer en la app).
 const EXAMPLES: Record<string, string> = {
@@ -68,6 +69,15 @@ export default function McpKeysPanel() {
     void load();
   };
 
+  const copyText = async (t: string) => {
+    try {
+      await navigator.clipboard.writeText(t);
+      toast.success('Copiado');
+    } catch {
+      toast.message('Mantené presionado para copiar');
+    }
+  };
+
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(newUrl);
@@ -91,20 +101,31 @@ export default function McpKeysPanel() {
 
       {open && (
         <div className="mt-3 space-y-3 text-sm">
+          <div className="rounded-xl border border-violet-500/40 bg-violet-500/10 p-2 space-y-1">
+            <div className="text-xs font-bold">URL del conector (para todos):</div>
+            <div className="flex gap-2 items-center">
+              <code className="flex-1 text-[12px] font-mono break-all">{MCP_PUBLIC}</code>
+              <button className="nav-btn !py-1 !px-2" onClick={() => copyText(MCP_PUBLIC)}>📋</button>
+            </div>
+          </div>
           <ol className="list-decimal pl-5 text-xs space-y-1 text-muted-foreground">
-            <li>Tocá <b>Generar link</b> y copialo (se muestra una sola vez). Podés usar uno distinto para cada IA.</li>
             <li>
-              <b>Claude</b> (claude.ai o la app): <b>Configuración › Conectores › Agregar conector personalizado</b>. Nombre <b>DCANP</b> y pegá el link.
+              <b>Claude</b> (claude.ai o la app): <b>Configuración › Conectores › Agregar conector personalizado</b>. Nombre <b>DCANP</b>, URL la de arriba ›{' '}
+              <b>Agregar</b> › <b>Conectar</b>.
             </li>
             <li>
-              <b>ChatGPT</b> (chatgpt.com, en la compu): <b>Configuración › Aplicaciones y conectores › Configuración avanzada</b> › activá{' '}
-              <b>Modo desarrollador</b>. Después <b>Crear</b> conector: nombre <b>DCANP</b>, URL el link, autenticación <b>Sin autenticación</b>, marcá «Confío» y creá. En el chat elegí <b>+ › Modo desarrollador › DCANP</b>.
+              <b>ChatGPT</b> (chatgpt.com, en la compu): <b>Configuración › Aplicaciones y conectores › Configuración avanzada</b> › activá <b>Modo desarrollador</b> ›{' '}
+              <b>Crear</b>. Nombre <b>DCANP</b>, URL la de arriba, autenticación <b>OAuth</b>, marcá «Confío» › <b>Crear</b>.
             </li>
+            <li>Se abre esta app: tocá <b>✅ Autorizar</b> y listo. La IA queda conectada con tu usuario y tu rol.</li>
             <li>
               Pedile por ejemplo:{' '}
               {EXAMPLES[String(profile?.role || '').toUpperCase()] || EXAMPLES.VENDEDOR}
             </li>
           </ol>
+          <div className="text-[11px] text-muted-foreground">
+            ¿Tu IA no tiene botón «Conectar»? Usá un link con clave (abajo) y elegí «Sin autenticación».
+          </div>
           <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
             🔐 El link funciona con <b>tus permisos</b>. No lo compartas; si se filtra, revocalo abajo.
           </div>
@@ -112,7 +133,7 @@ export default function McpKeysPanel() {
           <div className="flex gap-2">
             <input className="app-input flex-1" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Nombre (ej. ChatGPT)" maxLength={60} />
             <button className="nav-btn active whitespace-nowrap" onClick={create} disabled={busy}>
-              {busy ? 'Generando…' : '🔑 Generar link'}
+              {busy ? 'Generando…' : '🔑 Link con clave'}
             </button>
           </div>
 
@@ -128,9 +149,9 @@ export default function McpKeysPanel() {
           )}
 
           <div>
-            <div className="font-bold text-xs mb-1">Claves activas</div>
+            <div className="font-bold text-xs mb-1">Conexiones activas</div>
             {keys.length === 0 ? (
-              <div className="text-xs text-muted-foreground">No tenés claves activas.</div>
+              <div className="text-xs text-muted-foreground">No tenés conexiones activas.</div>
             ) : (
               <div className="space-y-1.5">
                 {keys.map((k) => (

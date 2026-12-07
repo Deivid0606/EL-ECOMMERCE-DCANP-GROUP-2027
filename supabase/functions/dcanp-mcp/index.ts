@@ -20,9 +20,10 @@ const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, content-type, mcp-protocol-version, mcp-session-id, accept',
   'Access-Control-Allow-Methods': 'POST, GET, DELETE, OPTIONS',
+  'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id',
 };
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json', ...extra } });
 
 type User = { id: string; email: string; name: string; role: string };
 type Tx = postgres.TransactionSql;
@@ -1135,13 +1136,105 @@ async function handleRpc(msg: any, user: User, sql: postgres.Sql) {
   return fail(-32601, `Método no soportado: ${method}`);
 }
 
+// ───────────────────────────── OAuth (Claude / ChatGPT «Conectar») ─────────────────────────────
+// Se publica en www.el-ecommercedcanpgroup.com (Vercel reenvía /mcp y /.well-known/* a esta función).
+const PUBLIC_BASE = 'https://www.el-ecommercedcanpgroup.com';
+const MCP_URL = `${PUBLIC_BASE}/mcp`;
+const RESOURCE_META = `${PUBLIC_BASE}/.well-known/oauth-protected-resource`;
+const AS_META = {
+  issuer: PUBLIC_BASE,
+  authorization_endpoint: `${PUBLIC_BASE}/mcp/authorize`,
+  token_endpoint: `${PUBLIC_BASE}/mcp/token`,
+  registration_endpoint: `${PUBLIC_BASE}/mcp/register`,
+  response_types_supported: ['code'],
+  grant_types_supported: ['authorization_code'],
+  code_challenge_methods_supported: ['S256'],
+  token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
+  scopes_supported: ['dcanp'],
+};
+const b64url = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const randHex = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
+const noStore = { 'Cache-Control': 'no-store' };
+
+async function readParams(req: Request): Promise<Record<string, string>> {
+  const ct = req.headers.get('content-type') || '';
+  const text = await req.text();
+  if (ct.includes('application/json')) {
+    try {
+      const j = JSON.parse(text || '{}');
+      return Object.fromEntries(Object.entries(j).map(([k, v]) => [k, String(v ?? '')]));
+    } catch {
+      return {};
+    }
+  }
+  return Object.fromEntries(new URLSearchParams(text));
+}
+
+async function handleOAuth(req: Request, sub: string, url: URL): Promise<Response | null> {
+  if (sub.startsWith('/.well-known/oauth-protected-resource')) {
+    return json({ resource: MCP_URL, authorization_servers: [PUBLIC_BASE], bearer_methods_supported: ['header'], scopes_supported: ['dcanp'], resource_name: 'DCANP Group' });
+  }
+  if (sub.startsWith('/.well-known/oauth-authorization-server') || sub.startsWith('/.well-known/openid-configuration')) {
+    return json(AS_META);
+  }
+  if (sub === '/authorize') {
+    // El usuario confirma dentro de la app (ya tiene la sesión iniciada) y vuelve a la IA con el código.
+    return new Response(null, { status: 302, headers: { ...cors, Location: `${PUBLIC_BASE}/#/mcp-auth?${url.searchParams.toString()}` } });
+  }
+  if (sub === '/register' && req.method === 'POST') {
+    let body: any = {};
+    try {
+      body = await req.json();
+    } catch {
+      body = {};
+    }
+    const name = String(body?.client_name || 'IA').slice(0, 40);
+    const redirect = Array.isArray(body?.redirect_uris) ? body.redirect_uris.map(String) : [];
+    return json(
+      {
+        client_id: `dcanp.${b64url(name)}.${randHex(6)}`,
+        client_id_issued_at: Math.floor(Date.now() / 1000),
+        client_name: name,
+        redirect_uris: redirect,
+        grant_types: ['authorization_code'],
+        response_types: ['code'],
+        token_endpoint_auth_method: 'none',
+      },
+      201,
+    );
+  }
+  if (sub === '/token' && req.method === 'POST') {
+    const p = await readParams(req);
+    if (p.grant_type !== 'authorization_code') {
+      return new Response(JSON.stringify({ error: 'unsupported_grant_type' }), { status: 400, headers: { ...cors, ...noStore, 'Content-Type': 'application/json' } });
+    }
+    const sql = postgres(DB_URL, { prepare: false, max: 1, idle_timeout: 5, connect_timeout: 10 });
+    try {
+      const [{ r }] = await sql`select public.mcp_oauth_exchange(${p.code || ''}, ${p.code_verifier || ''}, ${p.redirect_uri || null}) as r`;
+      const res = r as Record<string, unknown>;
+      return new Response(JSON.stringify(res), {
+        status: res.error ? 400 : 200,
+        headers: { ...cors, ...noStore, 'Content-Type': 'application/json' },
+      });
+    } finally {
+      await sql.end({ timeout: 2 }).catch(() => undefined);
+    }
+  }
+  return null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  const url = new URL(req.url);
+  const sub = url.pathname.replace(/^.*?\/dcanp-mcp/, '').replace(/\/+$/, '').replace(/^\/mcp(?=\/|$)/, '');
+  if (sub) {
+    const r = await handleOAuth(req, sub, url);
+    if (r) return r;
+    return new Response('Not found', { status: 404, headers: cors });
+  }
   if (req.method === 'GET') return new Response('DCANP MCP: usá POST (Streamable HTTP).', { status: 405, headers: { ...cors, Allow: 'POST' } });
   if (req.method === 'DELETE') return new Response(null, { status: 204, headers: cors });
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: cors });
-
-  const url = new URL(req.url);
   const auth = req.headers.get('authorization') || '';
   const key = (url.searchParams.get('key') || (auth.match(/^Bearer\s+(dcanp_\S+)$/i)?.[1] ?? '')).trim();
 
@@ -1162,6 +1255,7 @@ Deno.serve(async (req) => {
           ? { jsonrpc: '2.0', id: ids[0] ?? null, error: { code: -32001, message: 'Clave inválida o revocada. Creá una nueva en la app › Perfil › Conectar con Claude / ChatGPT.' } }
           : ids.map((id) => ({ jsonrpc: '2.0', id, error: { code: -32001, message: 'Clave inválida o revocada.' } })),
         401,
+        { 'WWW-Authenticate': `Bearer resource_metadata="${RESOURCE_META}"` },
       );
     }
     if (Array.isArray(body)) {
