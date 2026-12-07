@@ -2,6 +2,34 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
+      "source": "/mcp",
+      "destination": "https://mnpbwoknqwsjtiyrrxbm.supabase.co/functions/v1/dcanp-mcp"
+    },
+    {
+      "source": "/mcp/:path*",
+      "destination": "https://mnpbwoknqwsjtiyrrxbm.supabase.co/functions/v1/dcanp-mcp/:path*"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "https://mnpbwoknqwsjtiyrrxbm.supabase.co/functions/v1/dcanp-mcp/.well-known/oauth-protected-resource"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/:path*",
+      "destination": "https://mnpbwoknqwsjtiyrrxbm.supabase.co/functions/v1/dcanp-mcp/.well-known/oauth-protected-resource"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "destination": "https://mnpbwoknqwsjtiyrrxbm.supabase.co/functions/v1/dcanp-mcp/.well-known/oauth-authorization-server"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server/:path*",
+      "destination": "https://mnpbwoknqwsjtiyrrxbm.supabase.co/functions/v1/dcanp-mcp/.well-known/oauth-authorization-server"
+    },
+    {
+      "source": "/.well-known/openid-configuration",
+      "destination": "https://mnpbwoknqwsjtiyrrxbm.supabase.co/functions/v1/dcanp-mcp/.well-known/openid-configuration"
+    },
+    {
       "source": "/:slug",
       "has": [
         {
