@@ -1,4 +1,4 @@
-// 🤖 MCP de DCANP: conecta Claude (u otra IA compatible con MCP) a la cuenta de un usuario.
+// 🤖 MCP de DCANP: conecta Claude, ChatGPT (u otra IA compatible con MCP) a la cuenta de un usuario.
 //
 // URL: https://<proyecto>.supabase.co/functions/v1/dcanp-mcp?key=dcanp_xxx
 // La clave se crea en la app (Perfil › Conectar con Claude). Cada consulta corre en la base
@@ -52,6 +52,18 @@ const TOOLS = [
     name: 'mi_cuenta',
     description: 'Muestra con qué usuario y rol está conectado el MCP (qué datos puede ver y hacer).',
     inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'search',
+    description: 'Busca pedidos (por número, cliente, teléfono o ciudad) y productos (por nombre o SKU). Devuelve ids para usar con fetch.',
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Texto a buscar' } }, required: ['query'] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'fetch',
+    description: 'Trae el detalle completo de un resultado de search (id tipo pedido:VENTA123 o producto:SKU).',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
     annotations: { readOnlyHint: true },
   },
   {
@@ -181,7 +193,111 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
   },
+  {
+    name: 'ventas_por_producto',
+    description: 'Unidades y monto vendidos por producto en un rango de fechas (sin cancelados). Para proveedores sólo cuenta sus productos. Sin fechas = hoy.',
+    inputSchema: { type: 'object', properties: { desde: { type: 'string', description: 'AAAA-MM-DD' }, hasta: { type: 'string', description: 'AAAA-MM-DD' } } },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'mi_dia',
+    description: 'Resumen del día del delivery: pedidos abiertos en su ruta, entregados y cancelados hoy, y plata por rendir.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'mis_pedidos',
+    description: 'Pedidos asignados al delivery (por defecto los abiertos: PENDIENTE, EN RUTA, NO CONTESTA, REAGENDADO). Filtra por estado o ciudad.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        estado: { type: 'string', description: 'Opcional: PENDIENTE, EN RUTA, NO CONTESTA, REAGENDADO, ENTREGADO…' },
+        ciudad: { type: 'string', description: 'Opcional: parte del nombre de la ciudad' },
+        limite: { type: 'number', description: '1-100 (por defecto 50)' },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'ciudades_para_retirar',
+    description: 'Ciudades con pedidos pendientes de retirar (todavía no escaneados/tomados), con cantidad, monto y números de pedido.',
+    inputSchema: { type: 'object', properties: { ciudad: { type: 'string', description: 'Opcional: filtrar por ciudad' } } },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'ver_guia',
+    description:
+      'Devuelve la guía de envío (cliente, teléfono, dirección, productos, total y link de reporte) buscando por número/ID de pedido o por número de celular del cliente. Si el usuario manda una FOTO de la guía, leé el número de pedido (o el celular) de la imagen y usalo acá.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        numero: { type: 'string', description: 'Número o ID del pedido (ej. VENTA103900)' },
+        telefono: { type: 'string', description: 'Celular del cliente (ej. 0981123456)' },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'tomar_pedido',
+    description:
+      'Equivale a escanear el QR de la guía: el delivery toma el pedido y queda asignado a su ruta. Si ya lo tiene otro delivery, con solicitar=true le pide el traspaso. Si el usuario manda una foto de la guía, leé el número de la imagen.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        numero: { type: 'string', description: 'Número o ID del pedido' },
+        solicitar: { type: 'boolean', description: 'Si lo tiene otro delivery, solicitarle el traspaso' },
+      },
+      required: ['numero'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    name: 'cambiar_estado',
+    description:
+      'Cambia el estado de un pedido (ENTREGADO, EN RUTA, REAGENDADO, NO CONTESTA, CANCELADO, CANCELÓ POR WHATSAPP, RECHAZADO, RECHAZADO EN EL LUGAR, ENCOMIENDA ENTREGADA). El pedido se identifica por número/ID o por celular del cliente; si el usuario manda una FOTO de la guía, leé el número de la imagen. REAGENDADO pide fecha. Para NO CONTESTA y cancelados el delivery necesita captura: si no hay link de foto, se devuelve el link de reporte rápido para subirla. Confirmá con el usuario antes de cambiar.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        numero: { type: 'string', description: 'Número o ID del pedido' },
+        telefono: { type: 'string', description: 'Celular del cliente (si no hay número de pedido)' },
+        estado: { type: 'string', description: 'Nuevo estado' },
+        comentario: { type: 'string', description: 'Comentario / motivo' },
+        reagendar_para: { type: 'string', description: 'AAAA-MM-DD (sólo para REAGENDADO)' },
+        foto_url: { type: 'string', description: 'Link https de la captura (opcional)' },
+      },
+      required: ['estado'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
 ];
+
+// Herramientas que ve cada rol (cada usuario tiene su propio MCP según su rol).
+const ROLE_TOOLS: Record<string, string[]> = {
+  ADMIN: ['mi_cuenta', 'search', 'fetch', 'resumen_ventas', 'ventas_por_producto', 'entregas_por_delivery', 'listar_pedidos', 'ver_pedido', 'ver_guia',
+    'cambiar_estado', 'tomar_pedido', 'ciudades_para_retirar', 'listar_productos', 'ciudades_delivery', 'cargar_pedido', 'listar_landings', 'crear_landing'],
+  PROVEEDOR: ['mi_cuenta', 'search', 'fetch', 'resumen_ventas', 'ventas_por_producto', 'entregas_por_delivery', 'listar_pedidos', 'ver_pedido', 'ver_guia',
+    'cambiar_estado', 'tomar_pedido', 'ciudades_para_retirar', 'listar_productos', 'ciudades_delivery', 'cargar_pedido', 'listar_landings', 'crear_landing'],
+  VENDEDOR: ['mi_cuenta', 'search', 'fetch', 'resumen_ventas', 'ventas_por_producto', 'listar_pedidos', 'ver_pedido', 'listar_productos', 'ciudades_delivery',
+    'cargar_pedido', 'listar_landings', 'crear_landing'],
+  DELIVERY: ['mi_cuenta', 'search', 'fetch', 'mi_dia', 'mis_pedidos', 'ciudades_para_retirar', 'ver_guia', 'tomar_pedido', 'cambiar_estado'],
+  DESPACHANTE: ['mi_cuenta', 'search', 'fetch', 'resumen_ventas', 'listar_pedidos', 'ver_pedido', 'ver_guia', 'entregas_por_delivery'],
+};
+const toolsFor = (role: string) => {
+  const allowed = new Set(ROLE_TOOLS[role] || ROLE_TOOLS.VENDEDOR);
+  return TOOLS.filter((t) => allowed.has(t.name)).map((t) =>
+    role === 'PROVEEDOR' && t.name === 'listar_productos'
+      ? { ...t, description: 'Tus productos con SKU, precio sugerido, costo y stock actual.' }
+      : t,
+  );
+};
+const ROLE_HINT: Record<string, string> = {
+  DELIVERY:
+    'Sos el asistente de un DELIVERY. Ayudalo con su ruta: mi_dia, mis_pedidos, ciudades_para_retirar, ver_guia (por número o celular), tomar_pedido y cambiar_estado. Si manda la foto de una guía, leé el número de pedido o el celular de la imagen.',
+  PROVEEDOR: 'Sos el asistente de un PROVEEDOR: ventas y stock de sus productos, pedidos, deliverys, guías, cambio de estados, carga de pedidos y landings.',
+  VENDEDOR: 'Sos el asistente de un VENDEDOR: sus ventas, pedidos, productos disponibles, carga de pedidos y landings.',
+  ADMIN: 'Sos el asistente del ADMIN: acceso a todo el sistema.',
+  DESPACHANTE: 'Sos el asistente de un DESPACHANTE: consulta de pedidos, guías y entregas.',
+};
 
 // Momento real de entrega: último ENTREGADO del historial (si no hay, delivered_at / updated_at).
 const deliveredAt = (tx: Tx) => tx`
@@ -641,10 +757,294 @@ async function crearLanding(tx: Tx, u: User, a: Record<string, unknown>) {
   };
 }
 
+// Herramientas estándar search/fetch (las usa ChatGPT para conectores y búsqueda profunda).
+async function search(tx: Tx, u: User, a: Record<string, unknown>) {
+  const q = String(a.query || '').trim();
+  if (!q) return { results: [] };
+  const like = `%${q}%`;
+  const orders = await tx`
+    select o.order_number, o.customer_name, o.city, o.total_gs, coalesce(o.status4, o.status, 'PENDIENTE') as estado
+    from public.orders o
+    where o.order_number ilike ${like} or o.customer_name ilike ${like} or o.phone ilike ${like} or o.city ilike ${like}
+    order by o.created_at desc limit 10`;
+  const prods = await tx`
+    select id::text, sku, title, provider_email, is_private, is_private_stock, private_to_emails, is_hidden
+    from public.products where title ilike ${like} or sku ilike ${like} order by title limit 40`;
+  return {
+    results: [
+      ...(orders as any[]).map((o) => ({
+        id: `pedido:${o.order_number}`,
+        title: `Pedido ${o.order_number} · ${o.customer_name || ''} · ${o.city || ''} · ${o.estado} · Gs ${nf(num(o.total_gs))}`,
+        url: `${APP}/#/r/${encodeURIComponent(o.order_number)}`,
+      })),
+      ...(u.role === 'DELIVERY' ? [] : (prods as any[]).filter((p) => canAccess(p, u))).slice(0, 10).map((p) => ({
+        id: `producto:${p.sku}`,
+        title: `Producto ${String(p.title || '').trim()} (SKU ${p.sku})`,
+        url: APP,
+      })),
+    ],
+  };
+}
+
+async function fetchDoc(tx: Tx, u: User, a: Record<string, unknown>) {
+  const id = String(a.id || '').trim();
+  const [kind, ...rest] = id.split(':');
+  const ref = rest.join(':');
+  if (kind === 'pedido') {
+    const d = await verPedido(tx, { numero: ref });
+    return { id, title: `Pedido ${d.numero} · ${d.cliente}`, text: JSON.stringify(d, null, 2), url: d.reporte_rapido, metadata: { tipo: 'pedido' } };
+  }
+  if (kind === 'producto') {
+    const [p] = await tx`
+      select id::text, sku, title, description, suggested_price_gs, provider_price_gs, stock, warranty_info, warehouse_city,
+        image_url, provider_email, is_private, is_private_stock, private_to_emails, is_hidden
+      from public.products where sku = ${ref} limit 1`;
+    if (!p || !canAccess(p, u)) throw new UserError(`No encontré el producto ${ref}.`);
+    const special = await sellerPrices(tx, u);
+    const d = {
+      sku: p.sku, producto: String(p.title || '').trim(), descripcion: p.description, precio_sugerido_gs: num(p.suggested_price_gs),
+      tu_costo_gs: special.get(p.id) ?? num(p.provider_price_gs), stock: num(p.stock), garantia: p.warranty_info,
+      deposito: p.warehouse_city, imagen: p.image_url,
+    };
+    return { id, title: `Producto ${d.producto}`, text: JSON.stringify(d, null, 2), url: APP, metadata: { tipo: 'producto' } };
+  }
+  throw new UserError('Id inválido: usá uno devuelto por search (pedido:… o producto:…).');
+}
+
+const digits = (v: unknown) => String(v ?? '').replace(/\D/g, '');
+
+// Busca pedidos visibles por número/ID o por celular (últimos 9 dígitos).
+async function findOrders(tx: Tx, a: Record<string, unknown>, limit = 5) {
+  const n = String(a.numero || '').trim();
+  const tel = digits(a.telefono).slice(-9);
+  if (n) {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(n);
+    return isUuid
+      ? await tx`select * from public.orders where id = ${n}::uuid`
+      : await tx`select * from public.orders where upper(order_number) = ${n.toUpperCase()} or source_ref = ${n} order by created_at desc limit ${limit}`;
+  }
+  if (tel.length >= 6) {
+    return await tx`
+      select * from public.orders where regexp_replace(coalesce(phone,''), '\\D', '', 'g') like ${'%' + tel}
+      order by created_at desc limit ${limit}`;
+  }
+  throw new UserError('Pasame el número de pedido o el celular del cliente.');
+}
+
+const guideText = (o: any) => {
+  let items: any[] = [];
+  try {
+    items = typeof o.items_json === 'string' ? JSON.parse(o.items_json || '[]') : o.items_json || [];
+  } catch {
+    items = [];
+  }
+  const sep = '━━━━━━━━━━━━━━━━━━━━';
+  return [
+    `GUÍA DE ENVÍO — ${o.order_number || o.id}`,
+    sep,
+    `Cliente: ${o.customer_name || ''}`,
+    `Teléfono: ${o.phone || ''}`,
+    `Departamento: ${o.departamento || ''}`,
+    `Ciudad: ${o.city || ''}`,
+    `Dirección: ${o.street || ''}${o.district ? ' - ' + o.district : ''}`,
+    '',
+    'Productos:',
+    ...(Array.isArray(items) ? items : []).map((it, i) => `${i + 1}. ${it.title || it.sku || 'Item'} x${it.qty || it.quantity || 1}`),
+    '',
+    `Total a cobrar: Gs ${nf(num(o.total_gs))}`,
+    o.obs ? `Observación: ${o.obs}` : '',
+    `Estado: ${o.status4 || o.status || 'PENDIENTE'}${o.rescheduled_for ? ' (reagendado para ' + String(o.rescheduled_for).slice(0, 10) + ')' : ''}`,
+    `Delivery: ${o.assigned_delivery || 'sin asignar'}`,
+    sep,
+    `➡️ Reporte rápido: ${APP}/#/r/${encodeURIComponent(o.order_number || o.id)}`,
+  ]
+    .filter((l) => l !== '')
+    .join('\n');
+};
+
+async function verGuia(tx: Tx, a: Record<string, unknown>) {
+  const rows = (await findOrders(tx, a)) as any[];
+  if (!rows.length) throw new UserError('No encontré pedidos con ese dato (o no son tuyos).');
+  const guias = rows.map(guideText);
+  return { cantidad: rows.length, texto: guias.join('\n\n'), guias };
+}
+
+const STATUS_OK = ['PENDIENTE', 'EN RUTA', 'ENTREGADO', 'ENCOMIENDA ENTREGADA', 'CANCELADO', 'REAGENDADO', 'NO CONTESTA', 'RECHAZADO', 'RECHAZADO EN EL LUGAR', 'CANCELÓ POR WHATSAPP'];
+const NEEDS_PHOTO = ['NO CONTESTA', 'CANCELADO', 'CANCELÓ POR WHATSAPP'];
+
+async function cambiarEstado(tx: Tx, u: User, a: Record<string, unknown>) {
+  let estado = String(a.estado || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  if (estado === 'CANCELO POR WHATSAPP') estado = 'CANCELÓ POR WHATSAPP';
+  if (/DEVUELTO/.test(estado)) throw new UserError('DEVUELTO A DEPÓSITO se marca desde la app (botón de devuelto).');
+  if (!STATUS_OK.includes(estado)) throw new UserError(`Estado no válido. Opciones: ${STATUS_OK.join(', ')}.`);
+  const rows = (await findOrders(tx, a, 3)) as any[];
+  if (!rows.length) throw new UserError('No encontré ese pedido entre los tuyos.');
+  if (rows.length > 1) {
+    throw new UserError(`Hay ${rows.length} pedidos con ese celular: ${rows.map((r) => `${r.order_number} (${r.status || 'PENDIENTE'})`).join(', ')}. Decime cuál.`);
+  }
+  const o = rows[0];
+  const link = `${APP}/#/r/${encodeURIComponent(o.order_number || o.id)}`;
+  const comentario = String(a.comentario || '').trim();
+  const foto = /^https:\/\//i.test(String(a.foto_url || '')) ? String(a.foto_url) : '';
+  if (u.role === 'DELIVERY' && NEEDS_PHOTO.includes(estado) && (!comentario || !foto)) {
+    throw new UserError(`Para ${estado} hace falta comentario y captura. Reportalo con foto acá (1 toque): ${link}`);
+  }
+  let fecha = '';
+  if (estado === 'REAGENDADO') {
+    fecha = isDate(a.reagendar_para) ? String(a.reagendar_para) : '';
+    if (!fecha) throw new UserError('Para REAGENDADO decime la fecha (AAAA-MM-DD).');
+  }
+  await tx`select public.bulk_update_order_status(${[o.id]}::uuid[], ${estado}, ${comentario || null}, ${foto || null})`;
+  if (fecha) await tx`update public.orders set rescheduled_for = ${fecha}::date where id = ${o.id}`;
+  return {
+    ok: true,
+    numero: o.order_number,
+    cliente: o.customer_name,
+    estado_anterior: o.status || 'PENDIENTE',
+    estado_nuevo: estado,
+    reagendado_para: fecha || null,
+    texto: `✅ Pedido ${o.order_number} (${o.customer_name || ''}) → ${estado}${fecha ? ' para el ' + fecha : ''}.`,
+  };
+}
+
+async function tomarPedido(tx: Tx, a: Record<string, unknown>) {
+  const n = String(a.numero || '').trim();
+  if (!n) throw new UserError('Falta el número de pedido.');
+  const [{ r }] = await tx`select public.scan_order_qr(${n}, null) as r`;
+  const res = (r || {}) as any;
+  if (res.ok) return { ok: true, resultado: res, texto: `✅ Pedido ${res.order_number || n} tomado: ya está en tu ruta.` };
+  if (res.reason === 'not_found') throw new UserError(`No existe el pedido ${n}.`);
+  if (res.reason === 'closed') throw new UserError(`El pedido ${res.order_number} ya está cerrado (${res.status}).`);
+  if (res.reason === 'not_yours') throw new UserError(`El pedido ${res.order_number} no es de tus productos.`);
+  if (res.reason === 'already' || res.reason === 'other_delivery') {
+    if (res.can_request && res.id) {
+      if (a.solicitar === true) {
+        await tx`select public.request_order_transfer(${res.id}::uuid)`;
+        return { ok: true, texto: `🔁 Le pedí a ${res.delivery} el traspaso del pedido ${res.order_number}. Cuando acepte, pasa a tu ruta.` };
+      }
+      return { ok: false, puede_solicitar: true, texto: `El pedido ${res.order_number} lo tiene ${res.delivery}. ¿Querés que le pida el traspaso? (tomar_pedido con solicitar=true)` };
+    }
+    return { ok: false, texto: `El pedido ${res.order_number} ya fue tomado${res.delivery ? ' por ' + res.delivery : ''}.` };
+  }
+  return { ok: false, resultado: res, texto: `No se pudo tomar el pedido: ${res.reason || 'motivo desconocido'}.` };
+}
+
+async function ciudadesParaRetirar(tx: Tx, a: Record<string, unknown>) {
+  const q = fold(a.ciudad);
+  const rows = await tx`
+    select o.city, o.departamento, count(*)::int as pedidos, coalesce(sum(o.total_gs),0)::bigint as monto,
+      (array_agg(o.order_number order by o.created_at))[1:20] as numeros
+    from public.orders o
+    where upper(coalesce(o.status,'PENDIENTE')) = 'PENDIENTE' and o.status4 is null and o.qr_scanned_at is null
+    group by 1, 2 order by 3 desc`;
+  const list = (rows as any[]).filter((r) => !q || fold(r.city).includes(q) || fold(r.departamento).includes(q));
+  return {
+    total_pedidos: list.reduce((s, r) => s + r.pedidos, 0),
+    ciudades: list.map((r) => ({ ciudad: r.city, departamento: r.departamento, pedidos: r.pedidos, monto_gs: num(r.monto), numeros: r.numeros })),
+  };
+}
+
+async function miDia(tx: Tx, u: User) {
+  const { desde } = await range(tx, {});
+  const [x] = await tx`
+    select
+      count(*) filter (where o.status4 is null and upper(coalesce(o.status,'PENDIENTE')) = any(${OPEN}))::int as abiertos,
+      coalesce(sum(o.total_gs) filter (where o.status4 is null and upper(coalesce(o.status,'PENDIENTE')) = any(${OPEN})),0)::bigint as monto_abierto,
+      count(*) filter (where o.status4 is null and upper(coalesce(o.status,'')) = any(${DELIVERED}) and not coalesce(o.delivery_settled,false))::int as por_rendir,
+      coalesce(sum(o.total_gs) filter (where o.status4 is null and upper(coalesce(o.status,'')) = any(${DELIVERED}) and not coalesce(o.delivery_settled,false)),0)::bigint as monto_por_rendir
+    from public.orders o where lower(coalesce(o.assigned_delivery,'')) = ${u.email}`;
+  const [h] = await tx`
+    select
+      count(*) filter (where k = 'E')::int as entregados, coalesce(sum(total_gs) filter (where k = 'E'),0)::bigint as monto_entregado,
+      count(*) filter (where k = 'X')::int as cancelados
+    from (
+      select o.total_gs,
+        case when o.status4 is not null then 'X' when upper(coalesce(o.status,'')) = any(${DELIVERED}) then 'E'
+             when upper(coalesce(o.status,'')) = any(${CANCELLED}) then 'X' else 'O' end as k,
+        case when o.status4 is not null then coalesce(o.status4_at, o.updated_at)
+             when upper(coalesce(o.status,'')) = any(${DELIVERED}) then (${deliveredAt(tx)}) else o.updated_at end as ts
+      from public.orders o
+      where lower(coalesce(o.assigned_delivery,'')) = ${u.email} and o.updated_at >= ${desde}::date - 1
+    ) b where (ts at time zone 'America/Asuncion')::date = ${desde}::date`;
+  return {
+    fecha: desde,
+    en_ruta_abiertos: { pedidos: x.abiertos, monto_gs: num(x.monto_abierto) },
+    entregados_hoy: { pedidos: h.entregados, monto_gs: num(h.monto_entregado) },
+    cancelados_o_devueltos_hoy: h.cancelados,
+    por_rendir: { pedidos: x.por_rendir, monto_gs: num(x.monto_por_rendir) },
+    texto: `Hoy ${desde}: ${h.entregados} entregados (Gs ${nf(num(h.monto_entregado))}) · ${h.cancelados} cancelados · ${x.abiertos} abiertos en ruta · por rendir Gs ${nf(num(x.monto_por_rendir))}`,
+  };
+}
+
+async function misPedidos(tx: Tx, u: User, a: Record<string, unknown>) {
+  const estado = String(a.estado || '').trim().toUpperCase();
+  const q = fold(a.ciudad);
+  const limit = Math.min(100, Math.max(1, Math.round(num(a.limite) || 50)));
+  const rows = await tx`
+    select o.order_number, o.customer_name, o.phone, o.city, o.street, o.district, o.total_gs, o.status, o.status4, o.rescheduled_for, o.assigned_at
+    from public.orders o
+    where lower(coalesce(o.assigned_delivery,'')) = ${u.email} and o.status4 is null
+      and (case when ${estado} = '' then upper(coalesce(o.status,'PENDIENTE')) = any(${OPEN}) else upper(coalesce(o.status,'PENDIENTE')) = ${estado} end)
+    order by o.rescheduled_for nulls first, o.assigned_at desc limit 300`;
+  const list = (rows as any[]).filter((r) => !q || fold(r.city).includes(q)).slice(0, limit);
+  return {
+    cantidad: list.length,
+    total_a_cobrar_gs: list.reduce((s, r) => s + num(r.total_gs), 0),
+    pedidos: list.map((r) => ({
+      numero: r.order_number,
+      cliente: r.customer_name,
+      telefono: r.phone,
+      ciudad: r.city,
+      direccion: [r.street, r.district].filter(Boolean).join(' - '),
+      total_gs: num(r.total_gs),
+      estado: r.status || 'PENDIENTE',
+      reagendado_para: r.rescheduled_for,
+    })),
+  };
+}
+
+async function ventasPorProducto(tx: Tx, u: User, a: Record<string, unknown>) {
+  const { desde, hasta } = await range(tx, a);
+  const onlyMine = u.role === 'PROVEEDOR';
+  const rows = await tx`
+    select it->>'sku' as sku, max(it->>'title') as producto,
+      sum(case when it->>'qty' ~ '^[0-9]+(\\.[0-9]+)?$' then (it->>'qty')::numeric else 1 end)::int as unidades,
+      count(distinct o.id)::int as pedidos,
+      sum(case when it->>'sale_gs' ~ '^[0-9]+(\\.[0-9]+)?$' then (it->>'sale_gs')::numeric else 0 end)::bigint as monto
+    from public.orders o
+    cross join lateral jsonb_array_elements(case when jsonb_typeof(o.items_json) = 'array' then o.items_json else '[]'::jsonb end) it
+    where (o.created_at at time zone 'America/Asuncion')::date between ${desde}::date and ${hasta}::date
+      and not (upper(coalesce(o.status,'')) = any(${CANCELLED}))
+      and (${!onlyMine} or lower(coalesce(it->>'provider_email', o.provider_email, '')) = ${u.email})
+    group by 1 order by 3 desc limit 60`;
+  return {
+    periodo: desde === hasta ? desde : `${desde} al ${hasta}`,
+    productos: (rows as any[]).map((r) => ({ sku: r.sku, producto: String(r.producto || '').trim(), unidades: r.unidades, pedidos: r.pedidos, monto_gs: num(r.monto) })),
+  };
+}
+
 async function runTool(tx: Tx, u: User, name: string, a: Record<string, unknown>) {
   switch (name) {
+    case 'search':
+      return search(tx, u, a);
+    case 'fetch':
+      return fetchDoc(tx, u, a);
+    case 'ver_guia':
+      return verGuia(tx, a);
+    case 'cambiar_estado':
+      return cambiarEstado(tx, u, a);
+    case 'tomar_pedido':
+      return tomarPedido(tx, a);
+    case 'ciudades_para_retirar':
+      return ciudadesParaRetirar(tx, a);
+    case 'mi_dia':
+      return miDia(tx, u);
+    case 'mis_pedidos':
+      return misPedidos(tx, u, a);
+    case 'ventas_por_producto':
+      return ventasPorProducto(tx, u, a);
     case 'mi_cuenta':
-      return { usuario: u.name || u.email, email: u.email, rol: u.role, alcance: u.role === 'ADMIN' ? 'Todo el sistema' : u.role === 'PROVEEDOR' ? 'Pedidos de tus productos' : 'Tus pedidos' };
+      return { usuario: u.name || u.email, email: u.email, rol: u.role, alcance: u.role === 'ADMIN' ? 'Todo el sistema' : u.role === 'PROVEEDOR' ? 'Pedidos de tus productos' : u.role === 'DELIVERY' ? 'Tu ruta y tus pedidos' : 'Tus pedidos', herramientas: toolsFor(u.role).map((t) => t.name) };
     case 'resumen_ventas':
       return resumenVentas(tx, a);
     case 'entregas_por_delivery':
@@ -703,16 +1103,19 @@ async function handleRpc(msg: any, user: User, sql: postgres.Sql) {
       serverInfo: { name: 'dcanp-group', title: 'DCANP Group', version: '1.0.0' },
       instructions:
         `Conectado como ${user.name || user.email} (${user.role}). Sistema de pedidos contra entrega de DCANP Group (Paraguay, montos en guaraníes, fechas en hora de Paraguay). ` +
-        'Antes de cargar un pedido o crear/publicar una landing, mostrá los datos al usuario y pedí confirmación. Para cargar pedidos usá listar_productos (SKU) y ciudades_delivery (ciudad exacta).',
+        `${ROLE_HINT[user.role] || ''} Antes de cargar un pedido, cambiar un estado o crear/publicar una landing, mostrá los datos al usuario y pedí confirmación. Para cargar pedidos usá listar_productos (SKU) y ciudades_delivery (ciudad exacta).`,
     });
   }
   if (method === 'ping') return ok({});
-  if (method === 'tools/list') return ok({ tools: TOOLS });
+  if (method === 'tools/list') return ok({ tools: toolsFor(user.role) });
   if (method === 'resources/list') return ok({ resources: [] });
   if (method === 'prompts/list') return ok({ prompts: [] });
   if (method === 'tools/call') {
     const name = String(msg?.params?.name || '');
     const args = (msg?.params?.arguments || {}) as Record<string, unknown>;
+    if (!toolsFor(user.role).some((t) => t.name === name)) {
+      return ok({ content: [{ type: 'text', text: `⚠️ La herramienta ${name} no está disponible para tu rol (${user.role}).` }], isError: true });
+    }
     try {
       const result = await sql.begin(async (tx) => {
         const claims = JSON.stringify({ sub: user.id, role: 'authenticated', email: user.email });
@@ -756,7 +1159,7 @@ Deno.serve(async (req) => {
       const ids = (Array.isArray(body) ? body : [body]).map((m) => m?.id).filter((x) => x !== undefined && x !== null);
       return json(
         ids.length <= 1
-          ? { jsonrpc: '2.0', id: ids[0] ?? null, error: { code: -32001, message: 'Clave inválida o revocada. Creá una nueva en la app › Perfil › Conectar con Claude.' } }
+          ? { jsonrpc: '2.0', id: ids[0] ?? null, error: { code: -32001, message: 'Clave inválida o revocada. Creá una nueva en la app › Perfil › Conectar con Claude / ChatGPT.' } }
           : ids.map((id) => ({ jsonrpc: '2.0', id, error: { code: -32001, message: 'Clave inválida o revocada.' } })),
         401,
       );
