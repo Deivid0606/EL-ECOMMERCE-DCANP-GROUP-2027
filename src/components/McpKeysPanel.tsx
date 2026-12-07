@@ -3,9 +3,20 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 
-// 🤖 Conectar con Claude (MCP): cada usuario genera su clave y la pega en Claude como «conector».
+// 🤖 Conectar con Claude / ChatGPT (MCP): cada usuario genera su clave y la pega como «conector».
 // La URL lleva la clave; quien la tenga puede actuar con TUS permisos, por eso se muestra una sola vez.
 const MCP_BASE = 'https://mnpbwoknqwsjtiyrrxbm.supabase.co/functions/v1/dcanp-mcp';
+
+// Cada rol tiene su propio MCP (herramientas distintas según lo que puede hacer en la app).
+const EXAMPLES: Record<string, string> = {
+  DELIVERY:
+    '«¿cómo va mi día?», «¿qué ciudades tienen pedidos para retirar?», «pasame la guía del 0981123456», «tomá el pedido VENTA105000», «marcá entregado el VENTA105000» o mandale la FOTO de la guía.',
+  PROVEEDOR:
+    '«¿cuánto vendí hoy de mis productos?», «¿qué producto se vende más esta semana?», «¿cómo van los deliverys?», «pasame la guía del VENTA105000» o «creá una landing del producto X».',
+  VENDEDOR: '«¿cuánto vendí hoy?», «cargá un pedido para Juan Pérez en Lambaré…», «¿qué productos tienen stock?» o «creá una landing del producto X».',
+  ADMIN: '«¿cuánto vendimos hoy?», «¿cómo van los deliverys?», «cargá un pedido…», «creá una landing del producto X» o «pasame la guía del 0981123456».',
+  DESPACHANTE: '«¿cuántos pedidos hay hoy?», «pasame la guía del VENTA105000» o «¿cómo van los deliverys?».',
+};
 
 type KeyRow = { id: string; label: string | null; key_hint: string | null; created_at: string; last_used_at: string | null; revoked_at: string | null };
 
@@ -14,7 +25,7 @@ const fmt = (v: string | null) => (v ? new Date(v).toLocaleString('es-PY', { dat
 export default function McpKeysPanel() {
   const { profile } = useAuth();
   const [keys, setKeys] = useState<KeyRow[]>([]);
-  const [label, setLabel] = useState('Claude');
+  const [label, setLabel] = useState('Claude / ChatGPT');
   const [busy, setBusy] = useState(false);
   const [newUrl, setNewUrl] = useState('');
   const [open, setOpen] = useState(false);
@@ -50,7 +61,7 @@ export default function McpKeysPanel() {
   };
 
   const revoke = async (id: string) => {
-    if (!confirm('¿Desconectar esta clave? Claude dejará de tener acceso con ella.')) return;
+    if (!confirm('¿Desconectar esta clave? La IA conectada dejará de tener acceso con ella.')) return;
     const { error } = await (supabase as any).rpc('revoke_mcp_key', { p_id: id });
     if (error) return toast.error(error.message);
     toast.success('Clave revocada');
@@ -72,8 +83,8 @@ export default function McpKeysPanel() {
     <div className="app-card !p-4 mt-4">
       <button className="w-full flex items-center justify-between text-left" onClick={() => setOpen((v) => !v)}>
         <div>
-          <div className="font-extrabold">🤖 Conectar con Claude (IA)</div>
-          <div className="text-xs text-muted-foreground">Cargá pedidos, creá landings y consultá ventas y entregas hablando con Claude.</div>
+          <div className="font-extrabold">🤖 Conectar con Claude o ChatGPT (IA)</div>
+          <div className="text-xs text-muted-foreground">Cargá pedidos, creá landings y consultá ventas y entregas hablando con Claude o ChatGPT.</div>
         </div>
         <span className="chip text-[10px]">{open ? 'Cerrar' : 'Abrir'}</span>
       </button>
@@ -81,17 +92,25 @@ export default function McpKeysPanel() {
       {open && (
         <div className="mt-3 space-y-3 text-sm">
           <ol className="list-decimal pl-5 text-xs space-y-1 text-muted-foreground">
-            <li>Tocá <b>Generar link</b> y copialo (se muestra una sola vez).</li>
-            <li>En Claude (claude.ai o la app): <b>Configuración › Conectores › Agregar conector personalizado</b>.</li>
-            <li>Nombre: <b>DCANP</b> · URL: pegá el link. Guardá y activalo en el chat.</li>
-            <li>Pedile por ejemplo: <i>«¿cuánto vendimos hoy?»</i>, <i>«cargá un pedido para Juan Pérez en Lambaré…»</i> o <i>«creá una landing del producto X»</i>.</li>
+            <li>Tocá <b>Generar link</b> y copialo (se muestra una sola vez). Podés usar uno distinto para cada IA.</li>
+            <li>
+              <b>Claude</b> (claude.ai o la app): <b>Configuración › Conectores › Agregar conector personalizado</b>. Nombre <b>DCANP</b> y pegá el link.
+            </li>
+            <li>
+              <b>ChatGPT</b> (chatgpt.com, en la compu): <b>Configuración › Aplicaciones y conectores › Configuración avanzada</b> › activá{' '}
+              <b>Modo desarrollador</b>. Después <b>Crear</b> conector: nombre <b>DCANP</b>, URL el link, autenticación <b>Sin autenticación</b>, marcá «Confío» y creá. En el chat elegí <b>+ › Modo desarrollador › DCANP</b>.
+            </li>
+            <li>
+              Pedile por ejemplo:{' '}
+              {EXAMPLES[String(profile?.role || '').toUpperCase()] || EXAMPLES.VENDEDOR}
+            </li>
           </ol>
           <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
             🔐 El link funciona con <b>tus permisos</b>. No lo compartas; si se filtra, revocalo abajo.
           </div>
 
           <div className="flex gap-2">
-            <input className="app-input flex-1" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Nombre (ej. Claude celular)" maxLength={60} />
+            <input className="app-input flex-1" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Nombre (ej. ChatGPT)" maxLength={60} />
             <button className="nav-btn active whitespace-nowrap" onClick={create} disabled={busy}>
               {busy ? 'Generando…' : '🔑 Generar link'}
             </button>
