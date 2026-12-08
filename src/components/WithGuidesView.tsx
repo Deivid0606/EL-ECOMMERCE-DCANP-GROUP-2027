@@ -670,6 +670,37 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
 
   const pendingGuides = filtered.filter(o => !o.status2 || o.status2 === '--');
   const withGuides = filtered.filter(o => isDispatched(o.status2));
+
+  // 💰 Facturación de lo que se ve con los filtros activos (y de lo seleccionado).
+  const billing = useMemo(() => {
+    const sum = (list: any[]) => list.reduce((s, o) => s + (Number(o.total_gs) || 0), 0);
+    const total = sum(filtered);
+    const units = filtered.reduce((s, o) => s + getProductEntries(o).reduce((u, e) => u + (Number(e.qty) || 0), 0), 0);
+    const delivery = filtered.reduce((s, o) => s + (Number(o.delivery_gs) || 0), 0);
+    const selected = filtered.filter(o => selectedIds.has(o.id));
+    return {
+      total,
+      count: filtered.length,
+      avg: filtered.length ? Math.round(total / filtered.length) : 0,
+      units,
+      delivery,
+      pending: sum(pendingGuides),
+      dispatched: sum(withGuides),
+      selectedCount: selected.length,
+      selectedTotal: sum(selected),
+    };
+  }, [filtered, pendingGuides, withGuides, selectedIds]);
+  const activeFilterCount =
+    (search.trim() ? 1 : 0) + selectedProviders.size + selectedDepartments.size + selectedCities.size + selectedProducts.size;
+  const clearAllFilters = () => {
+    setSearch('');
+    setSelectedProviders(new Set());
+    setSelectedDepartments(new Set());
+    setSelectedCities(new Set());
+    setSelectedProducts(new Set());
+  };
+  const statusLabel = status2Filter === 'PENDIENTES' ? 'Pendientes de guía' : status2Filter === 'CON_GUIA' ? (showHistorical ? 'Con guía (todas)' : 'Con guía (hoy)') : (showHistorical ? 'Todos (histórico)' : 'Todos (últimos 30 días)');
+  const todayLabel = new Date().toLocaleDateString('es-PY', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Asuncion' });
   const visibleOrders = filtered;
   const pageOrders = useMemo(() => visibleOrders.slice(0, shownRows), [visibleOrders, shownRows]);
   const assignedEmails = useMemo(() => [...new Set(pageOrders
@@ -1578,61 +1609,107 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
 
   return (
     <div className={panelCls}>
-      <div className="rounded-3xl border border-slate-700/80 bg-[#101827] px-4 md:px-6 py-4 mb-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center text-2xl shadow-lg shadow-cyan-500/20">📦</div>
-          <div>
-            <h3 className="text-2xl md:text-3xl font-black text-white leading-tight">Despacho</h3>
+      {/* Encabezado */}
+      <div className="mb-4 overflow-hidden rounded-3xl border border-slate-700/80 bg-gradient-to-r from-[#0f1a33] via-[#101827] to-[#0b1324]">
+        <div className="flex flex-col gap-4 px-4 py-4 md:px-6 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-cyan-400 text-2xl shadow-lg shadow-cyan-500/20">📦</div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-cyan-300/80">Centro de despacho</div>
+              <h3 className="text-2xl font-black leading-tight text-white md:text-3xl">Despacho</h3>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                <span className="capitalize">📅 {todayLabel}</span>
+                <span className="text-slate-600">•</span>
+                <span className="rounded-full border border-slate-600 bg-slate-800/70 px-2 py-0.5 font-bold text-slate-200">{statusLabel}</span>
+                {loading && <span className="text-cyan-300">Actualizando…</span>}
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-start gap-2 xl:justify-end">
+            <button type="button" onClick={load} disabled={loading}
+              className={proBtnCls + " bg-slate-700 hover:bg-slate-600 disabled:opacity-60"}>
+              {loading ? '⏳ Cargando…' : '🔄 Actualizar'}
+            </button>
+            <button
+              onClick={() => window.open('#/asignar-pedidos', '_blank')}
+              className={proBtnCls + " bg-gradient-to-r from-violet-600 to-purple-500"}
+            >
+              📷 Abrir Lector QR
+            </button>
           </div>
         </div>
-        <div className="flex flex-wrap items-end gap-2 justify-end">
-          <button
-            onClick={() => window.open('#/asignar-pedidos', '_blank')}
-            className={proBtnCls + " bg-gradient-to-r from-violet-600 to-purple-500"}
-          >
-            📷 Abrir Lector QR
-          </button>
+
+        {/* 💰 Facturación de los pedidos filtrados */}
+        <div className="grid grid-cols-1 gap-px border-t border-slate-700/70 bg-slate-700/40 md:grid-cols-[1.4fr_repeat(4,minmax(0,1fr))]">
+          <div className="bg-gradient-to-br from-emerald-500/20 to-[#0e1a1f] px-4 py-4 md:px-6">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">💰 Facturación {activeFilterCount > 0 ? 'filtrada' : 'total'}</div>
+              {activeFilterCount > 0 && (
+                <button type="button" onClick={clearAllFilters}
+                  className="rounded-full border border-emerald-400/40 px-2 py-0.5 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/20">
+                  ✕ Quitar {activeFilterCount} filtro{activeFilterCount === 1 ? '' : 's'}
+                </button>
+              )}
+            </div>
+            <div className="mt-1 text-3xl font-black tabular-nums text-white md:text-[34px]">Gs {nf(billing.total)}</div>
+            <div className="text-xs text-emerald-200/80">{nf(billing.count)} pedido{billing.count === 1 ? '' : 's'} · {statusLabel.toLowerCase()}</div>
+          </div>
+          <div className="bg-[#101827] px-4 py-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Ticket promedio</div>
+            <div className="mt-1 text-xl font-black tabular-nums text-white">Gs {nf(billing.avg)}</div>
+            <div className="text-[11px] text-slate-500">por pedido</div>
+          </div>
+          <div className="bg-[#101827] px-4 py-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Unidades</div>
+            <div className="mt-1 text-xl font-black tabular-nums text-white">{nf(billing.units)}</div>
+            <div className="text-[11px] text-slate-500">productos a despachar</div>
+          </div>
+          <div className="bg-[#101827] px-4 py-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Costo delivery</div>
+            <div className="mt-1 text-xl font-black tabular-nums text-white">Gs {nf(billing.delivery)}</div>
+            <div className="text-[11px] text-slate-500">de estos pedidos</div>
+          </div>
+          <div className={"px-4 py-4 " + (billing.selectedCount ? "bg-blue-500/15" : "bg-[#101827]")}>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-blue-300">Seleccionados</div>
+            <div className="mt-1 text-xl font-black tabular-nums text-white">Gs {nf(billing.selectedTotal)}</div>
+            <div className="text-[11px] text-slate-500">{billing.selectedCount} pedido{billing.selectedCount === 1 ? '' : 's'}</div>
+          </div>
         </div>
       </div>
 
-      {/* KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-9 gap-3 mb-4">
-        <div className={kpiBaseCls + " border-blue-500/40 bg-gradient-to-br from-blue-500/20 to-[#101827]"}>
-          <div className="text-xs text-blue-200 mb-1">Guías pendientes</div>
-          <div className="text-[24px] font-black text-white">{pendingGuides.length}</div>
+      {/* KPIs operativos */}
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div className={kpiBaseCls + " border-blue-500/40 bg-gradient-to-br from-blue-500/15 to-[#101827]"}>
+          <div className="text-xs font-bold text-blue-200">🧾 Guías pendientes</div>
+          <div className="mt-1 text-[26px] font-black leading-none text-white">{pendingGuides.length}</div>
+          <div className="mt-1 text-[11px] tabular-nums text-blue-200/70">Gs {nf(billing.pending)}</div>
         </div>
-        <div className={kpiBaseCls + " border-emerald-500/40 bg-gradient-to-br from-emerald-500/20 to-[#101827]"}>
-          <div className="text-xs text-emerald-200 mb-1">Con guía generada</div>
-          <div className="text-[24px] font-black text-white">{withGuides.length}</div>
+        <div className={kpiBaseCls + " border-emerald-500/40 bg-gradient-to-br from-emerald-500/15 to-[#101827]"}>
+          <div className="text-xs font-bold text-emerald-200">✅ Con guía / despachados</div>
+          <div className="mt-1 text-[26px] font-black leading-none text-white">{withGuides.length}</div>
+          <div className="mt-1 text-[11px] tabular-nums text-emerald-200/70">Gs {nf(billing.dispatched)}</div>
         </div>
-        <div className={kpiBaseCls + " border-cyan-500/40 bg-gradient-to-br from-cyan-500/20 to-[#101827]"}>
-          <div className="text-xs text-cyan-200 mb-1">Guías generadas hoy</div>
-          <div className="text-[24px] font-black text-white">{guidesTodayCount}</div>
+        <div className={kpiBaseCls + " border-cyan-500/40 bg-gradient-to-br from-cyan-500/15 to-[#101827]"}>
+          <div className="text-xs font-bold text-cyan-200">🖨️ Guías generadas hoy</div>
+          <div className="mt-1 text-[26px] font-black leading-none text-white">{guidesTodayCount}</div>
+          <div className="mt-1 text-[11px] text-cyan-200/70">en Paraguay</div>
         </div>
-        <div className={kpiBaseCls + " border-violet-500/40 bg-gradient-to-br from-violet-500/20 to-[#101827]"}>
-          <div className="text-xs text-violet-200 mb-1">Entregados hoy</div>
-          <div className="text-[24px] font-black text-white">{deliveredTodayCount}</div>
+        <div className={kpiBaseCls + " border-violet-500/40 bg-gradient-to-br from-violet-500/15 to-[#101827]"}>
+          <div className="text-xs font-bold text-violet-200">🚚 Entregados hoy</div>
+          <div className="mt-1 text-[26px] font-black leading-none text-white">{deliveredTodayCount}</div>
+          <div className="mt-1 text-[11px] text-violet-200/70">por los deliverys</div>
         </div>
-        <div className={kpiBaseCls + " border-slate-500/40 bg-gradient-to-br from-slate-500/20 to-[#101827]"}>
-          <div className="text-xs text-slate-300 mb-1">Total</div>
-          <div className="text-[24px] font-black text-white">{filtered.length}</div>
+        <div className={kpiBaseCls + " border-amber-500/40 bg-gradient-to-br from-amber-500/15 to-[#101827]"}>
+          <div className="text-xs font-bold text-amber-200">⚠️ Clientes repetidos</div>
+          <div className="mt-1 text-[26px] font-black leading-none text-white">{repeatedClientsCount}</div>
+          <div className="mt-1 text-[11px] text-amber-300/80">{repeatedGuidesCount} guías involucradas</div>
         </div>
-        <div className={kpiBaseCls + " border-amber-500/40 bg-gradient-to-br from-amber-500/20 to-[#101827]"}>
-          <div className="text-xs text-amber-200 mb-1">Clientes repetidos</div>
-          <div className="text-[24px] font-black text-white">{repeatedClientsCount}</div>
-          <div className="text-[10px] text-amber-300">{repeatedGuidesCount} guías involucradas</div>
-        </div>
-        <div className={kpiBaseCls + " border-slate-700/70 bg-[#101827]"}>
-          <div className="text-xs text-muted-foreground mb-1">Departamentos</div>
-          <div className="text-[22px] font-extrabold">{selectedDepartments.size || 'Todos'}</div>
-        </div>
-        <div className={kpiBaseCls + " border-slate-700/70 bg-[#101827]"}>
-          <div className="text-xs text-muted-foreground mb-1">Ciudades</div>
-          <div className="text-[22px] font-extrabold">{selectedCities.size || 'Todas'}</div>
-        </div>
-        <div className={kpiBaseCls + " border-slate-700/70 bg-[#101827]"}>
-          <div className="text-xs text-muted-foreground mb-1">Seleccionados</div>
-          <div className="text-[22px] font-extrabold">{selectedIds.size}</div>
+        <div className={kpiBaseCls + " border-slate-600/70 bg-[#101827]"}>
+          <div className="text-xs font-bold text-slate-300">🗺️ Zona filtrada</div>
+          <div className="mt-1 text-sm font-black leading-tight text-white">
+            {selectedDepartments.size ? `${selectedDepartments.size} depto.` : 'Todos los deptos.'}
+          </div>
+          <div className="text-[11px] text-slate-400">{selectedCities.size ? `${selectedCities.size} ciudad(es)` : 'Todas las ciudades'}</div>
         </div>
       </div>
 
@@ -2146,8 +2223,12 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-700 bg-[#101827] p-3">
         <div>
-          <p className="text-sm font-black text-white">📦 Vista de pedidos de Despacho</p>
-          <p className="text-xs text-slate-400">Tarjetas una al lado de otra, con los mismos filtros y acciones de la tabla.</p>
+          <p className="text-sm font-black text-white">📦 Pedidos de despacho</p>
+          <p className="text-xs text-slate-400">
+            <span className="font-bold text-slate-200">{nf(billing.count)}</span> pedido{billing.count === 1 ? '' : 's'} ·
+            {' '}<span className="font-black tabular-nums text-emerald-300">Gs {nf(billing.total)}</span>
+            {billing.selectedCount > 0 && <> · seleccionados <span className="font-bold text-blue-300">{billing.selectedCount} (Gs {nf(billing.selectedTotal)})</span></>}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Vista de Despacho">
           <button type="button" aria-pressed={ordersViewMode === 'cards'}
