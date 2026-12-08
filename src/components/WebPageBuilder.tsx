@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { CustomHtmlBlock } from "@/components/CustomHtmlBlock";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { PARAGUAY_LOCATIONS, locationKey, buildPlatformCoverageLocations, type ParaguayDepartment } from "@/lib/paraguayLocations";
@@ -3829,8 +3830,7 @@ export default function WebPageBuilder({
                               <div className="rounded-xl border border-primary/30 bg-primary/10 p-3 text-xs">
                                 <b className="text-primary">💻 HTML personalizado</b>
                                 <div className="mt-1 text-muted-foreground">
-                                  Pegá HTML con estilos inline. La vista previa aparece automáticamente.
-                                  Por seguridad se eliminan scripts, iframes y atributos JavaScript.
+                                  Podés pegar una página HTML completa (con &lt;style&gt;). Los botones, links #pedido y formularios se conectan solos al botón de compra de la tienda, y las imágenes locales (ej. principal.png) se reemplazan por las fotos del producto. Por seguridad se eliminan scripts, iframes y atributos JavaScript.
                                 </div>
                               </div>
 
@@ -3876,11 +3876,9 @@ export default function WebPageBuilder({
                                   style={{ minHeight: 80 }}
                                 >
                                   {block.html.trim() ? (
-                                    <div
-                                      dangerouslySetInnerHTML={{
-                                        __html: sanitizeCustomHtml(block.html),
-                                      }}
-                                    />
+                                    <div style={{ maxHeight: 420, overflow: "auto" }}>
+                                      <CustomHtmlBlock id={`ed-${block.id}`} html={block.html} width="full" onBuy={() => {}} />
+                                    </div>
                                   ) : (
                                     <div className="p-5 text-center text-xs text-gray-500">
                                       Pegá HTML arriba para ver la vista previa.
@@ -5296,29 +5294,16 @@ function ShrinePreview({
             }
 
             if (block.type === "custom_html") {
-              const width =
-                block.width === "full"
-                  ? "100%"
-                  : block.width === "wide"
-                    ? mobile
-                      ? "calc(100% - 28px)"
-                      : "1040px"
-                    : mobile
-                      ? "calc(100% - 28px)"
-                      : "760px";
-
               return (
-                <div
+                <CustomHtmlBlock
                   key={block.id}
-                  style={{
-                    width,
-                    maxWidth: "100%",
-                    margin: "20px auto",
-                    overflow: "hidden",
-                  }}
-                  dangerouslySetInnerHTML={{
-                    __html: sanitizeCustomHtml(block.html),
-                  }}
+                  id={block.id}
+                  html={block.html || ""}
+                  width={block.width}
+                  mobile={mobile}
+                  images={media.filter((m) => m.type === "image").map((m) => m.url)}
+                  buyLabel={config.buttonText}
+                  onBuy={() => {}}
                 />
               );
             }
