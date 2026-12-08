@@ -227,8 +227,12 @@ export const handleCustomHtmlClick = (
     const id = value.slice(1);
     const dest = id ? container.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`) : null;
     // si el destino es una sección normal (no la de pedido) se desplaza a ella
-    // si el destino tiene el formulario pegado, o es una sección normal, se desplaza a ella
-    if (dest && (dest.matches("form[data-dcanp-form]") || dest.querySelector("form[data-dcanp-form]") || !/pedido|order|comprar|checkout|form/i.test(id))) {
+    // solo se desplaza a secciones informativas (ej. #faq); pedido/formulario abre el checkout
+    const isOrder =
+      /pedido|order|comprar|checkout|form|compra/i.test(id) ||
+      !!dest?.matches("form[data-dcanp-form]") ||
+      !!dest?.querySelector("form[data-dcanp-form]");
+    if (dest && !isOrder) {
       dest.scrollIntoView({ behavior: "smooth", block: "start" });
       return false;
     }
