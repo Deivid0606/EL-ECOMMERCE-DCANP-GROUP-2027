@@ -699,6 +699,19 @@ export default function PublicLandingPage({
   const shippingGs = deliveryOption ? Number(deliveryOption.priceGs || 0) : 0;
   const grandTotal = total + shippingGs;
 
+  // Formulario pegado en un bloque HTML: ciudades de la tienda + total a pagar
+  const customFormEnhance = useMemo(
+    () => ({
+      locations: availableLocations.map((d) => ({ department: d.department, cities: d.cities })),
+      unitPriceGs: Number(product?.price || 0),
+      offers: (config?.quantityOffers || []).map((o: any) => ({ quantity: Number(o.quantity || 0), priceGs: Number(o.priceGs || 0) })),
+      shippingGs: deliveryOptions[0] ? Number(deliveryOptions[0].priceGs || 0) : 0,
+      shippingLabel: deliveryOptions[0]?.label ? `Envío (${deliveryOptions[0].label})` : "Envío",
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [availableLocations, product?.price, config?.quantityOffers, config?.deliveryOptions],
+  );
+
   useEffect(() => {
     if (!checkoutOpen) return;
     if (selectedOfferId) return;
@@ -1414,6 +1427,7 @@ export default function PublicLandingPage({
           images={media.filter((m) => m.type === "image").map((m) => m.url)}
           buyLabel={config.buttonText}
           className="sky-custom-html"
+          formEnhance={customFormEnhance}
           onBuy={(prefill) => {
             if (prefill) applyCustomFormPrefill(prefill);
             setCheckoutOpen(true);
