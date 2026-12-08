@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { PARAGUAY_LOCATIONS, locationKey, buildPlatformCoverageLocations, type ParaguayDepartment } from "@/lib/paraguayLocations";
 import { CustomHtmlBlock } from "@/components/CustomHtmlBlock";
+import { applyHtmlTheme, htmlThemeCss, landingHtmlTheme } from "@/lib/customHtml";
 import { buildStoreWhatsAppLink, normalizeStoreWhatsAppNumber, WhatsAppLogo } from "@/lib/storeWhatsApp";
 import type {
   LandingConfig,
@@ -502,7 +503,9 @@ export default function PublicLandingPage({
     trackStoreEvent("page_view");
   }, [page?.id, preview]);
 
-  const config = page?.config;
+  // 🎨 la landing toma los colores del HTML pegado (si hay un bloque HTML con estilos)
+  const htmlTheme = useMemo(() => landingHtmlTheme(page?.config), [page?.config]);
+  const config = useMemo(() => (page?.config ? applyHtmlTheme(page.config, htmlTheme) : page?.config), [page?.config, htmlTheme]);
 
   useEffect(() => {
     if (!config || config.coverageMode !== "platform") {
@@ -1656,6 +1659,7 @@ export default function PublicLandingPage({
           .sky-checkout{left:7px;right:7px;top:7px;bottom:7px;width:auto;max-width:none}
         }
       `}</style>
+      {htmlTheme && <style>{htmlThemeCss(htmlTheme, ".sky-landing")}</style>}
 
       {preview && (
         <div className="sky-preview-toolbar">

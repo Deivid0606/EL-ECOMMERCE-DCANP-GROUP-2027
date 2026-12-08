@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CustomHtmlBlock } from "@/components/CustomHtmlBlock";
+import { applyHtmlTheme, landingHtmlTheme } from "@/lib/customHtml";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { PARAGUAY_LOCATIONS, locationKey, buildPlatformCoverageLocations, type ParaguayDepartment } from "@/lib/paraguayLocations";
@@ -222,6 +223,8 @@ export type CheckoutCustomSection = {
 
 export type LandingConfig = {
   version: 2;
+  /** false = no tomar colores del bloque HTML personalizado */
+  htmlTheme?: boolean;
   selectedProductIds: string[];
   productSnapshots: LandingProductSnapshot[];
   imageFit: "contain" | "cover";
@@ -3834,6 +3837,18 @@ export default function WebPageBuilder({
                                 </div>
                               </div>
 
+                              <label className="flex items-center gap-2 rounded-xl border border-border p-3 text-xs cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={config.htmlTheme !== false}
+                                  onChange={(e) => setConfig((prev) => ({ ...prev, htmlTheme: e.target.checked }))}
+                                />
+                                <span>
+                                  <b>🎨 Usar los colores de este HTML en toda la landing</b>
+                                  <span className="block text-muted-foreground">Anuncio, precio, botones de compra, checkout y pie toman los colores y la letra del HTML.</span>
+                                </span>
+                              </label>
+
                               <div>
                                 <label className="app-label">Ancho de la sección</label>
                                 <select
@@ -4584,7 +4599,7 @@ export default function WebPageBuilder({
 }
 
 function ShrinePreview({
-  config,
+  config: rawConfig,
   product,
   mobile,
 }: {
@@ -4592,6 +4607,8 @@ function ShrinePreview({
   product: LandingProductSnapshot | null;
   mobile: boolean;
 }) {
+  const htmlTheme = useMemo(() => landingHtmlTheme(rawConfig), [rawConfig]);
+  const config = useMemo(() => applyHtmlTheme(rawConfig, htmlTheme), [rawConfig, htmlTheme]);
   const media = product?.media?.length
     ? product.media
     : (product?.images || []).map((url) => ({
@@ -4617,7 +4634,7 @@ function ShrinePreview({
           "--accent": config.accentColor,
           "--buy": config.buttonColor,
           color: config.accentColor,
-          fontFamily: "Arial, Helvetica, sans-serif",
+          fontFamily: htmlTheme?.font || "Arial, Helvetica, sans-serif",
           background: "#fff",
         } as React.CSSProperties
       }
