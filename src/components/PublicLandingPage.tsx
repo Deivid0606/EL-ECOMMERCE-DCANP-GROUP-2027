@@ -543,6 +543,49 @@ export default function PublicLandingPage({
     };
   }, [config?.coverageMode, checkoutOpen]);
 
+  // Datos del formulario de un bloque HTML pegado → checkout de la tienda
+  const applyCustomFormPrefill = (prefill: Record<string, string>) => {
+    const pick = (re: RegExp) =>
+      Object.entries(prefill).filter(([k]) => re.test(plainKey(k))).map(([, v]) => v.trim()).filter(Boolean);
+    const name = pick(/nombre|name|apellido|cliente/)[0] || "";
+    const phone = pick(/tel|whats|cel|phone|movil|numero de contacto/)[0] || "";
+    const cityRaw = pick(/ciudad|city|localidad|distrito/)[0] || "";
+    const depRaw = pick(/depart|dpto|state/)[0] || "";
+    const address = pick(/direcc|address|calle|domicilio|barrio/).join(", ");
+    const refs = Object.entries(prefill)
+      .filter(([k]) => /casa|referen|observ|nota|comentario|detalle|indicacion/.test(plainKey(k)) && !/direcc|address|calle/.test(plainKey(k)))
+      .map(([k, v]) => (/casa/.test(plainKey(k)) ? `Casa ${v}` : v));
+    const qty = Number((pick(/cant|qty|quantity|unidad/)[0] || "").replace(/\D/g, ""));
+
+    let department = "";
+    let city = "";
+    const depMatch = depRaw ? availableLocations.find((d) => plainKey(d.department) === plainKey(depRaw)) : undefined;
+    const searchIn = depMatch ? [depMatch] : availableLocations;
+    if (cityRaw) {
+      for (const d of searchIn) {
+        const c = d.cities.find((x) => plainKey(x) === plainKey(cityRaw));
+        if (c) { department = d.department; city = c; break; }
+      }
+    }
+    if (!department && depMatch) department = depMatch.department;
+    const extraCity = cityRaw && !city ? [`Ciudad: ${cityRaw}`] : [];
+
+    setForm((p) => ({
+      ...p,
+      full_name: name || p.full_name,
+      phone: phone || p.phone,
+      department: department || p.department,
+      city: city || (department ? "" : p.city),
+      address: address || p.address,
+      reference: [...extraCity, ...refs].join(" · ") || p.reference,
+    }));
+    if (qty > 0 && qty <= 50) {
+      const offer = config?.quantityOffers?.find((o: any) => Number(o.quantity) === qty);
+      if (offer) chooseOffer(offer, false);
+      else { setSelectedOfferId(""); setQuantity(qty); }
+    }
+  };
+
   const products = config?.productSnapshots || [];
   const product =
     products.find((p) => p.id === activeProductId) || products[0] || null;
@@ -1368,7 +1411,10 @@ export default function PublicLandingPage({
           images={media.filter((m) => m.type === "image").map((m) => m.url)}
           buyLabel={config.buttonText}
           className="sky-custom-html"
-          onBuy={() => setCheckoutOpen(true)}
+          onBuy={(prefill) => {
+            if (prefill) applyCustomFormPrefill(prefill);
+            setCheckoutOpen(true);
+          }}
         />
       );
     }

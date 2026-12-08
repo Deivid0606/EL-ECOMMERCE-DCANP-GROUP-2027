@@ -1,5 +1,5 @@
 import { useMemo, useRef } from "react";
-import { handleCustomHtmlClick, prepareCustomHtml } from "@/lib/customHtml";
+import { handleCustomHtmlClick, handleCustomHtmlSubmit, prepareCustomHtml, type CustomHtmlPrefill } from "@/lib/customHtml";
 
 type Props = {
   id: string;
@@ -8,7 +8,7 @@ type Props = {
   images?: string[];
   buyLabel?: string;
   mobile?: boolean;
-  onBuy: () => void;
+  onBuy: (prefill?: CustomHtmlPrefill) => void;
   className?: string;
 };
 
@@ -35,16 +35,19 @@ export function CustomHtmlBlock({ id, html, width, images, buyLabel, mobile, onB
         maxWidth,
         margin: full ? "0 auto" : "20px auto",
         padding: 0,
-        overflow: "hidden",
+        overflow: "clip",
       }}
     >
       {prepared.css && <style>{prepared.css}</style>}
       <div
         ref={ref}
         className={prepared.scopeClass}
-        onClick={(e) => handleCustomHtmlClick(e, ref.current, onBuy)}
+        onClick={(e) => handleCustomHtmlClick(e, ref.current, () => onBuy())}
+        onSubmit={(e) => handleCustomHtmlSubmit(e, ref.current, onBuy)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") handleCustomHtmlClick(e, ref.current, onBuy);
+          const t = e.target as HTMLElement;
+          if (t.closest("form")) return;
+          if (e.key === "Enter" || e.key === " ") handleCustomHtmlClick(e, ref.current, () => onBuy());
         }}
         dangerouslySetInnerHTML={{ __html: prepared.html }}
       />
