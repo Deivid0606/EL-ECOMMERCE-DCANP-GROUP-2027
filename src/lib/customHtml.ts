@@ -1,0 +1,190 @@
+/**
+ * Prepara HTML pegado por el usuario (fragmento o página completa con
+ * <html>/<head>/<style>) para mostrarlo dentro de una landing:
+ *  - conserva los <style> y los limita (scope) al bloque para que no rompan la tienda;
+ *  - elimina scripts, iframes y atributos JavaScript;
+ *  - reemplaza los formularios por el botón de compra de la tienda;
+ *  - marca botones y links "#..." / WhatsApp para que abran el checkout;
+ *  - reemplaza imágenes locales (ej. "principal.png") por las fotos del producto.
+ */
+
+export type PreparedCustomHtml = {
+  html: string;
+  css: string;
+  fullDocument: boolean;
+  scopeClass: string;
+};
+
+const BUY_ATTR = "data-dcanp-buy";
+
+const isExternalSrc = (src: string) =>
+  /^(https?:)?\/\//i.test(src) || /^data:image\//i.test(src) || /^blob:/i.test(src);
+
+const scopeSelector = (selectorText: string, scope: string) =>
+  selectorText
+    .split(",")
+    .map((raw) => {
+      const sel = raw.trim();
+      if (!sel) return sel;
+      // html, body, :root apuntan al contenedor del bloque
+      const replaced = sel.replace(/^(:root|html|body)(\s+(html|body))*(?=$|[\s.:#[>+~])/i, scope);
+      if (replaced !== sel) return replaced;
+      return `${scope} ${sel}`;
+    })
+    .join(", ");
+
+const scopeRules = (rules: CSSRuleList, scope: string): string => {
+  let out = "";
+  for (const rule of Array.from(rules)) {
+    if (rule instanceof CSSStyleRule) {
+      out += `${scopeSelector(rule.selectorText, scope)}{${rule.style.cssText}}\n`;
+    } else if (rule instanceof CSSMediaRule) {
+      out += `@media ${rule.conditionText || rule.media.mediaText}{${scopeRules(rule.cssRules, scope)}}\n`;
+    } else if (typeof CSSSupportsRule !== "undefined" && rule instanceof CSSSupportsRule) {
+      out += `@supports ${rule.conditionText}{${scopeRules(rule.cssRules, scope)}}\n`;
+    } else if (rule instanceof CSSImportRule) {
+      // no se permiten @import
+    } else {
+      // @keyframes, @font-face, etc.
+      out += `${rule.cssText}\n`;
+    }
+  }
+  return out;
+};
+
+const scopeCss = (css: string, scope: string): string => {
+  if (!css.trim()) return "";
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css.replace(/@import[^;]+;/gi, ""));
+    return scopeRules(sheet.cssRules, scope);
+  } catch {
+    return "";
+  }
+};
+
+export const prepareCustomHtml = (
+  rawHtml: string,
+  options: { scopeId: string; images?: string[]; buyLabel?: string },
+): PreparedCustomHtml => {
+  const scopeClass = `dcanp-chtml-${String(options.scopeId || "x").replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const empty = { html: "", css: "", fullDocument: false, scopeClass };
+  if (!rawHtml || typeof window === "undefined") return empty;
+
+  const fullDocument = /<(html|body|head)[\s>]/i.test(rawHtml) || /<!doctype/i.test(rawHtml);
+  const doc = new DOMParser().parseFromString(rawHtml, "text/html");
+
+  // 1) estilos (de head y body)
+  const cssText = Array.from(doc.querySelectorAll("style"))
+    .map((s) => s.textContent || "")
+    .join("\n");
+  doc.querySelectorAll("style").forEach((s) => s.remove());
+  // doble clase = más especificidad que los estilos generales de la landing
+  const scope = `.${scopeClass}.${scopeClass}`;
+  const css = scopeCss(cssText, scope);
+
+  // 2) formularios → botón de compra de la tienda
+  doc.querySelectorAll("form").forEach((form) => {
+    const submit = form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+    const label =
+      (submit instanceof HTMLInputElement ? submit.value : submit?.textContent)?.trim() ||
+      options.buyLabel ||
+      "COMPRAR AHORA";
+    const btn = doc.createElement("button");
+    btn.type = "button";
+    btn.setAttribute(BUY_ATTR, "1");
+    btn.className = `${submit?.getAttribute("class") || ""} dcanp-chtml-buy`.trim();
+    btn.textContent = label.replace(/\s*por\s+whatsapp\s*$/i, "").trim() || "COMPRAR AHORA";
+    form.replaceWith(btn);
+  });
+
+  // 3) elementos peligrosos o campos sueltos
+  doc
+    .querySelectorAll("script, noscript, iframe, object, embed, link, meta, base, title, input, textarea, select")
+    .forEach((node) => node.remove());
+
+  // 4) atributos
+  const images = (options.images || []).filter(Boolean);
+  let imgIndex = 0;
+  doc.body.querySelectorAll("*").forEach((el) => {
+    Array.from(el.attributes).forEach((attr) => {
+      const name = attr.name.toLowerCase();
+      const value = attr.value.trim().toLowerCase();
+      if (name.startsWith("on")) {
+        el.removeAttribute(attr.name);
+        return;
+      }
+      if (
+        ["src", "href", "xlink:href", "formaction", "action", "srcset"].includes(name) &&
+        (value.startsWith("javascript:") || value.startsWith("data:text/html") || value.startsWith("vbscript:"))
+      ) {
+        el.removeAttribute(attr.name);
+      }
+    });
+
+    if (el.tagName === "IMG") {
+      const src = el.getAttribute("src") || "";
+      if (!isExternalSrc(src) && images.length) {
+        el.setAttribute("src", images[imgIndex % images.length]);
+        el.removeAttribute("srcset");
+        imgIndex += 1;
+      }
+      el.setAttribute("loading", "lazy");
+    }
+
+    if (el.tagName === "A") {
+      const href = (el.getAttribute("href") || "").trim();
+      const isWhatsApp = /wa\.me|whatsapp\.com/i.test(href);
+      if (href === "" || href.startsWith("#") || isWhatsApp) {
+        const targetId = href.startsWith("#") ? decodeURIComponent(href.slice(1)) : "";
+        el.removeAttribute("href");
+        el.setAttribute("role", "button");
+        el.setAttribute("tabindex", "0");
+        el.setAttribute(BUY_ATTR, targetId ? `#${targetId}` : "1");
+      } else {
+        el.setAttribute("target", "_blank");
+        el.setAttribute("rel", "noopener noreferrer");
+      }
+    }
+
+    if (el.tagName === "BUTTON" && !el.hasAttribute(BUY_ATTR)) {
+      el.setAttribute("type", "button");
+      el.setAttribute(BUY_ATTR, "1");
+    }
+  });
+
+  const baseCss = `.${scopeClass}{position:relative}
+.${scopeClass} [${BUY_ATTR}]{cursor:pointer}
+.${scopeClass} img{max-width:100%}
+.${scopeClass} .dcanp-chtml-buy{display:block;width:100%;max-width:520px;margin:18px auto 0}
+`;
+
+  return { html: doc.body.innerHTML, css: baseCss + css, fullDocument, scopeClass };
+};
+
+/**
+ * Click delegado para el contenedor del HTML personalizado.
+ * Devuelve true si abrió el checkout.
+ */
+export const handleCustomHtmlClick = (
+  event: { target: EventTarget | null; preventDefault: () => void },
+  container: HTMLElement | null,
+  openCheckout: () => void,
+): boolean => {
+  const target = event.target as HTMLElement | null;
+  const el = target?.closest?.(`[${BUY_ATTR}]`) as HTMLElement | null;
+  if (!el || !container?.contains(el)) return false;
+  event.preventDefault();
+  const value = el.getAttribute(BUY_ATTR) || "1";
+  if (value.startsWith("#")) {
+    const id = value.slice(1);
+    const dest = id ? container.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`) : null;
+    // si el destino es una sección normal (no la de pedido) se desplaza a ella
+    if (dest && !dest.querySelector(".dcanp-chtml-buy") && !/pedido|order|comprar|checkout|form/i.test(id)) {
+      dest.scrollIntoView({ behavior: "smooth", block: "start" });
+      return false;
+    }
+  }
+  openCheckout();
+  return true;
+};
