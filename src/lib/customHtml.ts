@@ -240,3 +240,159 @@ export const handleCustomHtmlClick = (
   openCheckout();
   return true;
 };
+
+/* ───────────── Tema (colores) tomado del HTML pegado ───────────── */
+
+export type HtmlTheme = {
+  primary?: string; // color sólido de marca (encabezados, precio, anuncio)
+  buy?: string; // fondo de los botones de compra (puede ser degradado)
+  buyText?: string;
+  buySolid?: string; // primer color sólido del botón
+  font?: string;
+};
+
+const COLOR_RE = /#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b|rgba?\([^)]+\)|hsla?\([^)]+\)/gi;
+
+const toRgb = (c: string): [number, number, number, number] | null => {
+  if (typeof document === "undefined") return null;
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = "#010203";
+  ctx.fillStyle = c;
+  const v = String(ctx.fillStyle);
+  if (v === "#010203" && !/^#010203$/i.test(c)) return null;
+  const hex = v.match(/^#([0-9a-f]{6})$/i);
+  if (hex) {
+    const n = parseInt(hex[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 1];
+  }
+  const m = v.match(/rgba?\(([^)]+)\)/);
+  if (m) {
+    const [r, g, b, a = "1"] = m[1].split(",").map((x) => x.trim());
+    return [Number(r), Number(g), Number(b), Number(a)];
+  }
+  return null;
+};
+
+const isNeutral = (c: string) => {
+  const rgb = toRgb(c);
+  if (!rgb) return true;
+  const [r, g, b, a] = rgb;
+  if (a < 0.5) return true;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  // blanco / casi blanco / gris claro
+  return min > 225 || (max - min < 12 && max > 150);
+};
+
+const firstColor = (value: string, allowDark = true) =>
+  (value.match(COLOR_RE) || []).find((c) => !isNeutral(c) && (allowDark || !isDarkColor(c)));
+
+export const isDarkColor = (c: string) => {
+  const rgb = toRgb(c);
+  if (!rgb) return false;
+  const [r, g, b] = rgb;
+  return 0.299 * r + 0.587 * g + 0.114 * b < 140;
+};
+
+const bgOf = (style: CSSStyleDeclaration) => {
+  const img = style.getPropertyValue("background-image");
+  if (img && /gradient/i.test(img)) return img;
+  return style.getPropertyValue("background-color") || style.getPropertyValue("background") || "";
+};
+
+export const extractHtmlTheme = (html: string): HtmlTheme => {
+  if (!html || typeof window === "undefined") return {};
+  const css = Array.from(new DOMParser().parseFromString(html, "text/html").querySelectorAll("style"))
+    .map((s) => s.textContent || "")
+    .join("\n");
+  if (!css.trim()) return {};
+  let rules: CSSStyleRule[] = [];
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css.replace(/@import[^;]+;/gi, ""));
+    rules = Array.from(sheet.cssRules).filter((r): r is CSSStyleRule => r instanceof CSSStyleRule);
+  } catch {
+    return {};
+  }
+
+  const theme: HtmlTheme = {};
+  for (const r of rules) {
+    const sel = r.selectorText.toLowerCase();
+    if (!theme.font && /(^|,|\s)(html|body|:root)\b/.test(sel)) {
+      const f = r.style.getPropertyValue("font-family");
+      if (f) theme.font = f;
+    }
+    if (!theme.buy && /(btn|button|cta|comprar|buy|boton|pedido)/.test(sel) && !/:hover|:focus|:active/.test(sel)) {
+      const bg = bgOf(r.style);
+      const solid = bg ? firstColor(bg) : undefined;
+      if (bg && solid) {
+        theme.buy = /gradient/i.test(bg) ? bg : solid;
+        theme.buySolid = solid;
+        const txt = r.style.getPropertyValue("color");
+        if (txt) theme.buyText = txt;
+      }
+    }
+  }
+  // color de marca: fondos de encabezado / hero / secciones oscuras / footer
+  const brandSel = /(header|hero|nav|banner|dark|order|offer|footer|top|main-bg|primary)/;
+  for (const r of rules) {
+    if (theme.primary) break;
+    if (!brandSel.test(r.selectorText.toLowerCase())) continue;
+    const c = firstColor(bgOf(r.style) || "");
+    if (c) theme.primary = c;
+  }
+  // si no, el color de títulos / acentos
+  if (!theme.primary) {
+    for (const r of rules) {
+      const c = firstColor(r.style.getPropertyValue("color") || "");
+      if (c && /(h1|h2|span|accent|title|price|precio)/.test(r.selectorText.toLowerCase())) {
+        theme.primary = c;
+        break;
+      }
+    }
+  }
+  if (!theme.primary && theme.buySolid) theme.primary = theme.buySolid;
+  if (theme.buy && !theme.buyText) theme.buyText = theme.buySolid && isDarkColor(theme.buySolid) ? "#ffffff" : "#111111";
+  return theme;
+};
+
+/** Tema del primer bloque HTML de la landing (si el dueño no lo desactivó). */
+export const landingHtmlTheme = (config: any): HtmlTheme | null => {
+  if (!config || config.htmlTheme === false) return null;
+  const block = (config.contentBlocks || []).find(
+    (b: any) => b?.type === "custom_html" && b.enabled !== false && typeof b.html === "string" && /<style/i.test(b.html),
+  );
+  if (!block) return null;
+  const t = extractHtmlTheme(block.html);
+  return t.primary || t.buy ? t : null;
+};
+
+/** Devuelve la config con los colores del HTML aplicados. */
+export const applyHtmlTheme = <T extends Record<string, any>>(config: T, theme: HtmlTheme | null): T => {
+  if (!config || !theme) return config;
+  return {
+    ...config,
+    primaryColor: theme.primary || config.primaryColor,
+    buttonColor: theme.buy || config.buttonColor,
+    mainButtonTextColor: theme.buyText || config.mainButtonTextColor,
+    mainButtonBorderColor: theme.buySolid || theme.primary || config.mainButtonBorderColor,
+  };
+};
+
+/** CSS extra para que checkout, footer y botones de bloque usen el tema. */
+export const htmlThemeCss = (theme: HtmlTheme | null, root: string) => {
+  if (!theme) return "";
+  const buy = theme.buy || theme.primary || "";
+  const txt = theme.buyText || "#fff";
+  const primary = theme.primary || theme.buySolid || "#111";
+  return `${theme.font ? `${root}{font-family:${theme.font}}` : ""}
+${root} .sky-submit{background:${buy}!important;color:${txt}!important;border-color:${primary}!important}
+${root} .sky-block-buy{background:${buy}!important;color:${txt}!important;border-color:${theme.buySolid || primary}!important}
+${root} .sky-card button{background:${buy};color:${txt}}
+${root} .sky-footer{background:${primary}}
+${root} .sky-checkout{border-color:${primary}}
+${root} .sky-thumb.active{outline-color:${primary}}
+${root} .sky-offer-card.active,${root} .sky-offer-card:hover{border-color:${primary}}
+`;
+};
