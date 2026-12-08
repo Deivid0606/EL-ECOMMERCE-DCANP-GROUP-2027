@@ -219,7 +219,12 @@ const TOOLS = [
           description: '0 a 4 secciones de texto (problema, solución, cómo se usa, por qué elegirlo)',
           items: { type: 'object', properties: { emoji: { type: 'string' }, titulo: { type: 'string' }, texto: { type: 'string' } }, required: ['titulo', 'texto'] },
         },
-        fotos_extra: { type: 'array', items: { type: 'string' }, description: 'URLs https de imágenes adicionales (opcional) para usar en la galería o en los banners' },
+        html_pagina: {
+          type: 'string',
+          description:
+            'MODO PÁGINA COMPLETA (recomendado): un documento HTML completo con <style> en el <head>, siguiendo instrucciones_pagina_html de preparar_landing. Imágenes como foto1.png, foto2.png… (se reemplazan por fotos_extra y luego las fotos del producto, en ese orden). Botones <a class="btn" href="#pedido">. Formulario con name nombre/telefono/ciudad/cantidad/direccion/casa/observaciones. Sin <script>.',
+        },
+        fotos_extra: { type: 'array', items: { type: 'string' }, description: 'URLs https de imágenes adicionales (opcional). En modo html_pagina van primero: foto1.png = fotos_extra[0], etc.' },
         precio_gs: { type: 'number', description: 'Precio de venta (por defecto el sugerido)' },
         precio_tachado_gs: { type: 'number', description: 'Precio "antes" tachado (opcional)' },
         whatsapp: { type: 'string', description: 'Número para botón de WhatsApp (opcional)' },
@@ -746,6 +751,23 @@ BANNERS (4, cuadrados, HTML): cada uno es UN <div> raíz con estilos INLINE (sty
 Además: anuncio (1 emoji), titulo (1 emoji al inicio), descripcion (1–2 oraciones), descripcion_producto (3–5 oraciones), 4–6 beneficios, 3 preguntas, boton (MAYÚSCULAS con 👉 👈), boton_subtexto, titulo_formulario y 0–2 secciones.
 Mostrale al usuario un resumen corto (título y beneficios) y pedí confirmación antes de llamar crear_landing.`;
 
+// Modo página completa: HTML de una sola pieza que la tienda conecta sola (colores, botones, formulario).
+const PAGE_GUIDE = `Escribí UN documento HTML completo (<!DOCTYPE html>…</html>) para vender el producto, como experto en respuesta directa para Paraguay (pago contra entrega). Reglas OBLIGATORIAS para que la tienda lo conecte:
+ESTILO: todo el CSS en un único <style> dentro del <head>; sin frameworks, fuentes externas, @import, iframes ni <script>. Elegí 2 colores de marca que combinen con el producto: color principal OSCURO como fondo de <header>, .hero, .dark, .offer, .order y <footer>; color de ACCIÓN (puede ser degradado) SOLO en la clase .btn con texto blanco. La tienda copia estos colores al resto de la página. Mobile first con @media(max-width:700px) pasando todo a una columna; sin anchos fijos ni position:fixed.
+IMÁGENES: usá src="foto1.png" (portada publicitaria), "foto2.png" (producto en uso), "foto3.png" (detalle) y "foto4.png" (foto original), cada una UNA sola vez y en ese orden de aparición, con alt descriptivo. La tienda las reemplaza por las fotos reales en orden.
+BOTONES: todos son <a class="btn" href="#pedido">TEXTO</a> ("🛒 COMPRAR AHORA", "QUIERO EL MÍO", "PEDIR AHORA"). Sin wa.me ni enlaces externos. Abren el checkout de la tienda.
+SECCIONES en orden: 1) <header> con nombre de la tienda + botón "HACER PEDIDO"; 2) .hero en dos columnas: <h1> con gancho y una palabra en <span>, subtítulo, 3 beneficios con emoji, precio grande en .price (y precio anterior tachado si hay), botón y foto1.png; 3) 3 beneficios en tarjetas con emoji; 4) problema → solución en dos columnas con foto2.png, texto persuasivo, lista de 5 puntos y botón; 5) .dark con 3 características en tarjetas; 6) detalle con foto3.png y foto4.png lado a lado; 7) cómo se usa en 3 pasos; 8) .offer con precio y botón "PEDIR AHORA"; 9) confianza: "Pagás al recibir", "Envío a todo el país", "Atención por WhatsApp"; 10) 6 preguntas frecuentes con <details><summary>; 11) <section class="order" id="pedido"> con título, precio y ESTE formulario (podés darle estilo con la clase .form, pero sin cambiar los name):
+<form class="form"><div><label>Nombre y apellido *</label><input name="nombre" required placeholder="Tu nombre"></div><div><label>WhatsApp *</label><input name="telefono" required type="tel" placeholder="09XX XXX XXX"></div><div><label>Ciudad *</label><input name="ciudad" required placeholder="Tu ciudad"></div><div><label>Cantidad</label><select name="cantidad"><option value="1">1 unidad</option><option value="2">2 unidades</option><option value="3">3 unidades</option></select></div><div class="full"><label>Dirección *</label><input name="direccion" required placeholder="Barrio, calle y referencias"></div><div><label>Número de casa</label><input name="casa" placeholder="Número de casa"></div><div><label>Observaciones</label><input name="observaciones" placeholder="Referencia adicional"></div><button class="btn" type="submit">CONFIRMAR PEDIDO</button></form>
+(La tienda convierte "ciudad" en la lista de ciudades con cobertura y muestra el total a pagar.) 12) <footer> con © del año y el nombre de la tienda.
+TEXTOS: español de Paraguay con voseo, cercano y vendedor, frases cortas, emojis con moderación. No inventes datos técnicos, garantías, cifras, testimonios ni envío gratis que no estén en los datos; usá el precio exacto.
+Antes de crear, mostrale al usuario un resumen (título, colores y secciones) y pedí confirmación.`;
+
+const IMAGE_GUIDE = `Si podés generar imágenes, creá 3 variaciones cuadradas (1:1) a partir de la foto del producto. El producto debe verse EXACTAMENTE igual (modelo, color, forma, logo y detalles; no lo cambies):
+1) PORTADA (foto1): producto grande al centro, fondo llamativo con los colores de marca, 3 íconos con beneficios y sello "¡PEDÍ EL TUYO AHORA!"; textos cortos en español, bien escritos.
+2) EN USO (foto2): una persona usando el producto en una situación cotidiana de Paraguay, luz natural, emoción positiva, sin textos.
+3) DETALLE (foto3): primer plano del producto mostrando partes y calidad, con 2–3 flechas/etiquetas cortas.
+Si tenés URLs https públicas de esas imágenes, pasalas en fotos_extra en ese orden. Si no, decile al usuario que las descargue y las cargue en la app › Mi Tienda › la landing › fotos del producto, en orden (portada, en uso, detalle, original).`;
+
 async function productForLanding(tx: Tx, u: User, sku: string) {
   const [p] = await tx`
     select id::text, sku, title, suggested_price_gs, provider_price_gs, image_url, image_url_2, image_url_3, description, warranty_info,
@@ -769,7 +791,9 @@ async function prepararLanding(tx: Tx, u: User, a: Record<string, unknown>) {
       fotos: [p.image_url, p.image_url_2, p.image_url_3].filter(Boolean),
     },
     instrucciones: LANDING_GUIDE,
-    siguiente_paso: 'Escribí todo y diseñá los 4 banners; mostrále un resumen al usuario y, si confirma, llamá crear_landing con sku, nombre, anuncio, titulo, descripcion, descripcion_producto, beneficios, preguntas, boton, boton_subtexto, titulo_formulario, banners y secciones.',
+    instrucciones_pagina_html: PAGE_GUIDE,
+    prompts_imagenes: IMAGE_GUIDE,
+    siguiente_paso: 'RECOMENDADO (modo página completa): seguí instrucciones_pagina_html, escribí la página HTML y llamá crear_landing con sku, nombre, anuncio, titulo, boton, preguntas y html_pagina (y fotos_extra si tenés URLs de las 3 imágenes generadas). Si podés generar imágenes, creá antes las 3 variaciones de prompts_imagenes y mostráselas al usuario. ALTERNATIVA (modo banners): escribí todo y diseñá los 4 banners; mostrále un resumen al usuario y, si confirma, llamá crear_landing con sku, nombre, anuncio, titulo, descripcion, descripcion_producto, beneficios, preguntas, boton, boton_subtexto, titulo_formulario, banners y secciones.',
   };
 }
 
@@ -780,7 +804,10 @@ async function crearLanding(tx: Tx, u: User, a: Record<string, unknown>) {
   const p = await productForLanding(tx, u, String(a.sku || '').trim());
   const price = Math.round(num(a.precio_gs) || num(p.suggested_price_gs) || num(p.provider_price_gs));
   const extra = (Array.isArray(a.fotos_extra) ? a.fotos_extra : []).map(String).filter((x) => /^https:\/\/\S+$/i.test(x)).slice(0, 8);
-  const images = [...[p.image_url, p.image_url_2, p.image_url_3].filter(Boolean).map(String), ...extra];
+  const productPhotos = [p.image_url, p.image_url_2, p.image_url_3].filter(Boolean).map(String);
+  const pageHtml = cleanPage(String(a.html_pagina || ''));
+  // en modo página completa las imágenes extra (variaciones) van primero: foto1.png = fotos_extra[0]
+  const images = pageHtml ? [...extra, ...productPhotos] : [...productPhotos, ...extra];
   const config: any = defaultConfig();
   config.selectedProductIds = [p.id];
   config.productSnapshots = [
@@ -819,6 +846,10 @@ async function crearLanding(tx: Tx, u: User, a: Record<string, unknown>) {
   const allowed = new Set(images);
   const blocks: any[] = [];
   let bannersOk = 0;
+  if (pageHtml) {
+    blocks.push({ id: blockId(), type: 'custom_html', enabled: true, html: pageHtml, width: 'full' });
+    config.htmlTheme = true;
+  }
   for (const b of (Array.isArray(a.banners) ? a.banners : []).slice(0, 6) as any[]) {
     const raw = typeof b === 'string' ? b : String(b?.html || '');
     const html = cleanBanner(raw.slice(0, 30000), allowed).trim();
@@ -858,7 +889,7 @@ async function crearLanding(tx: Tx, u: User, a: Record<string, unknown>) {
     })}
     returning id::text, slug, status`;
   const link = row.status === 'published' ? `${STORE}/${encodeURIComponent(row.slug)}` : `${APP}/#/preview/${row.id}`;
-  const sinContenido = !a.titulo && !bannersOk && !(Array.isArray(a.beneficios) && a.beneficios.length);
+  const sinContenido = !pageHtml && !a.titulo && !bannersOk && !(Array.isArray(a.beneficios) && a.beneficios.length);
   return {
     ok: true,
     nombre: name,
@@ -867,8 +898,10 @@ async function crearLanding(tx: Tx, u: User, a: Record<string, unknown>) {
     producto: p.title,
     precio_gs: price,
     banners: bannersOk,
+    pagina_html: !!pageHtml,
+    fotos_en_orden: pageHtml ? images.map((url, i) => `foto${i + 1}.png → ${url}`) : undefined,
     aviso: sinContenido ? 'Se creó con la plantilla base porque no pasaste textos ni banners. Usá preparar_landing y volvé a crearla con el contenido.' : undefined,
-    texto: `✅ Landing «${name}» ${row.status === 'published' ? 'publicada' : 'creada como borrador'}${bannersOk ? ` con ${bannersOk} banners` : ''}: ${link}. Se puede retocar en la app › Mi Tienda.`,
+    texto: `✅ Landing «${name}» ${row.status === 'published' ? 'publicada' : 'creada como borrador'}${pageHtml ? ' con página HTML completa' : bannersOk ? ` con ${bannersOk} banners` : ''}: ${link}. Se puede retocar en la app › Mi Tienda.${pageHtml && !extra.length ? ' Para usar las 3 imágenes generadas, cargalas en la app › Mi Tienda › la landing › fotos del producto, en orden (portada, lifestyle, detalle) antes de la foto original.' : ''}`,
   };
 }
 
@@ -877,13 +910,26 @@ const blockId = () => `ai-${randHex(6)}`;
 // Limpia el HTML de un banner: sin scripts/estilos/eventos y sólo imágenes permitidas.
 function cleanBanner(html: string, allowed: Set<string>) {
   return html
-    .replace(/<(script|style|iframe|object|embed|link|meta|form|input|button)[\s\S]*?(<\/\1>|\/?>)/gi, '')
+    .replace(/<(script|style|iframe|object|embed|form|button)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<\/?(script|style|iframe|object|embed|link|meta|form|input|button)\b[^>]*>/gi, '')
     .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(/javascript:/gi, '')
     .replace(/<img\b[^>]*>/gi, (tag) => {
       const src = tag.match(/\ssrc\s*=\s*["']([^"']+)["']/i)?.[1] || '';
       return allowed.has(src) ? tag : '';
     });
+}
+
+// Página HTML completa: se guarda casi tal cual (el navegador la vuelve a sanear al mostrarla).
+function cleanPage(html: string) {
+  if (!html.trim() || !/<style|<section|<div|<header|<main/i.test(html)) return '';
+  return html
+    .slice(0, 150000)
+    .replace(/<(script|iframe|object|embed|noscript)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<\/?(script|iframe|object|embed|noscript)\b[^>]*>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript:/gi, '')
+    .trim();
 }
 
 // Herramientas estándar search/fetch (las usa ChatGPT para conectores y búsqueda profunda).
@@ -1234,7 +1280,7 @@ async function handleRpc(msg: any, user: User, sql: postgres.Sql) {
       serverInfo: { name: 'dcanp-group', title: 'DCANP Group', version: '1.0.0' },
       instructions:
         `Conectado como ${user.name || user.email} (${user.role}). Sistema de pedidos contra entrega de DCANP Group (Paraguay, montos en guaraníes, fechas en hora de Paraguay). ` +
-        `${ROLE_HINT[user.role] || ''} Antes de cargar un pedido, cambiar un estado o crear/publicar una landing, mostrá los datos al usuario y pedí confirmación. Para cargar pedidos usá listar_productos (SKU) y ciudades_delivery (ciudad exacta). Para una landing: listar_productos → preparar_landing → escribí vos todos los textos y diseñá los banners → crear_landing (queda publicada al instante).`,
+        `${ROLE_HINT[user.role] || ''} Antes de cargar un pedido, cambiar un estado o crear/publicar una landing, mostrá los datos al usuario y pedí confirmación. Para cargar pedidos usá listar_productos (SKU) y ciudades_delivery (ciudad exacta). Para una landing: listar_productos → preparar_landing → (si podés, generá las 3 imágenes de prompts_imagenes) → escribí la página HTML completa según instrucciones_pagina_html → crear_landing con html_pagina (queda publicada al instante).`,
     });
   }
   if (method === 'ping') return ok({});
