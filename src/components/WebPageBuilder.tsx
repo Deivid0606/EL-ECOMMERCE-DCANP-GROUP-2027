@@ -5320,6 +5320,13 @@ function ShrinePreview({
                   mobile={mobile}
                   images={media.filter((m) => m.type === "image").map((m) => m.url)}
                   buyLabel={config.buttonText}
+                  formEnhance={{
+                    locations: PARAGUAY_LOCATIONS.map((d) => ({ department: d.department, cities: d.cities })),
+                    unitPriceGs: Number(product?.price || 0),
+                    offers: (config.quantityOffers || []).map((o) => ({ quantity: Number(o.quantity || 0), priceGs: Number(o.priceGs || 0) })),
+                    shippingGs: config.deliveryOptions?.[0] ? Number(config.deliveryOptions[0].priceGs || 0) : 0,
+                    shippingLabel: config.deliveryOptions?.[0]?.label ? `Envío (${config.deliveryOptions[0].label})` : "Envío",
+                  }}
                   onBuy={() => {}}
                 />
               );
