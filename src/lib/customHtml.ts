@@ -37,9 +37,18 @@ const scopeRules = (rules: CSSRuleList, scope: string): string => {
   let out = "";
   for (const rule of Array.from(rules)) {
     if (rule instanceof CSSStyleRule) {
+      // barras fijas → pegajosas dentro del bloque (la tienda ya tiene su barra de compra)
+      if (rule.style.position === "fixed") rule.style.position = "sticky";
       out += `${scopeSelector(rule.selectorText, scope)}{${rule.style.cssText}}\n`;
     } else if (rule instanceof CSSMediaRule) {
-      out += `@media ${rule.conditionText || rule.media.mediaText}{${scopeRules(rule.cssRules, scope)}}\n`;
+      const cond = (rule.conditionText || rule.media.mediaText).trim();
+      const widthOnly = cond.replace(/^(only\s+)?(screen|all)\s+and\s+/i, "");
+      // consultas de ancho → container queries: se adapta al celular y a la vista previa móvil
+      if (/^(\(\s*(max|min)-width\s*:[^)]+\)\s*(and\s*)?)+$/i.test(widthOnly)) {
+        out += `@container dcanp ${widthOnly}{${scopeRules(rule.cssRules, scope)}}\n`;
+      } else {
+        out += `@media ${cond}{${scopeRules(rule.cssRules, scope)}}\n`;
+      }
     } else if (typeof CSSSupportsRule !== "undefined" && rule instanceof CSSSupportsRule) {
       out += `@supports ${rule.conditionText}{${scopeRules(rule.cssRules, scope)}}\n`;
     } else if (rule instanceof CSSImportRule) {
@@ -83,24 +92,26 @@ export const prepareCustomHtml = (
   const scope = `.${scopeClass}.${scopeClass}`;
   const css = scopeCss(cssText, scope);
 
-  // 2) formularios → botón de compra de la tienda
+  // 2) formularios: se mantienen, al enviarlos abren el checkout de la tienda con los datos
   doc.querySelectorAll("form").forEach((form) => {
-    const submit = form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
-    const label =
-      (submit instanceof HTMLInputElement ? submit.value : submit?.textContent)?.trim() ||
-      options.buyLabel ||
-      "COMPRAR AHORA";
-    const btn = doc.createElement("button");
-    btn.type = "button";
-    btn.setAttribute(BUY_ATTR, "1");
-    btn.className = `${submit?.getAttribute("class") || ""} dcanp-chtml-buy`.trim();
-    btn.textContent = label.replace(/\s*por\s+whatsapp\s*$/i, "").trim() || "COMPRAR AHORA";
-    form.replaceWith(btn);
+    form.removeAttribute("action");
+    form.removeAttribute("method");
+    form.removeAttribute("target");
+    form.setAttribute("data-dcanp-form", "1");
+    form.querySelectorAll("button:not([type])").forEach((b) => b.setAttribute("type", "submit"));
+    form.querySelectorAll('button[type="submit"]').forEach((b) => {
+      const t = (b.textContent || "").trim();
+      if (/por\s+whats\s*app/i.test(t)) b.textContent = t.replace(/\s*por\s+whats\s*app/i, "").trim() || "HACER PEDIDO";
+    });
+  });
+  // campos fuera de un formulario no sirven
+  doc.querySelectorAll("input, textarea, select").forEach((el) => {
+    if (!el.closest("form")) el.remove();
   });
 
   // 3) elementos peligrosos o campos sueltos
   doc
-    .querySelectorAll("script, noscript, iframe, object, embed, link, meta, base, title, input, textarea, select")
+    .querySelectorAll("script, noscript, iframe, object, embed, link, meta, base, title")
     .forEach((node) => node.remove());
 
   // 4) atributos
@@ -147,19 +158,55 @@ export const prepareCustomHtml = (
       }
     }
 
-    if (el.tagName === "BUTTON" && !el.hasAttribute(BUY_ATTR)) {
+    if (el.tagName === "INPUT" && /^(file|image|hidden|password)$/i.test(el.getAttribute("type") || "")) {
+      el.remove();
+      return;
+    }
+
+    if (el.tagName === "BUTTON" && !el.hasAttribute(BUY_ATTR) && !el.closest("form")) {
       el.setAttribute("type", "button");
       el.setAttribute(BUY_ATTR, "1");
     }
   });
 
-  const baseCss = `.${scopeClass}{position:relative}
+  const baseCss = `.${scopeClass}{position:relative;container-type:inline-size;container-name:dcanp}
 .${scopeClass} [${BUY_ATTR}]{cursor:pointer}
 .${scopeClass} img{max-width:100%}
-.${scopeClass} .dcanp-chtml-buy{display:block;width:100%;max-width:520px;margin:18px auto 0}
+.${scopeClass} input,.${scopeClass} select,.${scopeClass} textarea{max-width:100%;font-size:16px}
 `;
 
   return { html: doc.body.innerHTML, css: baseCss + css, fullDocument, scopeClass };
+};
+
+export type CustomHtmlPrefill = Record<string, string>;
+
+/** Lee los datos de un formulario pegado (clave = name/id/label/placeholder). */
+export const readCustomForm = (form: HTMLFormElement): CustomHtmlPrefill => {
+  const out: CustomHtmlPrefill = {};
+  form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input, select, textarea").forEach((el) => {
+    if ((el as HTMLInputElement).type === "checkbox" || (el as HTMLInputElement).type === "radio") {
+      if (!(el as HTMLInputElement).checked) return;
+    }
+    const value = String(el.value || "").trim();
+    if (!value) return;
+    const label = el.id ? form.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent : el.closest("label")?.textContent || el.parentElement?.querySelector("label")?.textContent;
+    const key = [el.name, el.id, label, el.getAttribute("placeholder")].filter(Boolean).join(" ").trim() || `campo${Object.keys(out).length + 1}`;
+    out[key] = out[key] ? `${out[key]} ${value}` : value;
+  });
+  return out;
+};
+
+/** Submit delegado: evita recargar la página y abre el checkout con los datos. */
+export const handleCustomHtmlSubmit = (
+  event: { target: EventTarget | null; preventDefault: () => void },
+  container: HTMLElement | null,
+  openCheckout: (prefill?: CustomHtmlPrefill) => void,
+) => {
+  const form = event.target as HTMLFormElement | null;
+  if (!form || form.tagName !== "FORM" || !container?.contains(form)) return;
+  event.preventDefault();
+  if (!form.reportValidity()) return;
+  openCheckout(readCustomForm(form));
 };
 
 /**
@@ -180,7 +227,8 @@ export const handleCustomHtmlClick = (
     const id = value.slice(1);
     const dest = id ? container.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`) : null;
     // si el destino es una sección normal (no la de pedido) se desplaza a ella
-    if (dest && !dest.querySelector(".dcanp-chtml-buy") && !/pedido|order|comprar|checkout|form/i.test(id)) {
+    // si el destino tiene el formulario pegado, o es una sección normal, se desplaza a ella
+    if (dest && (dest.matches("form[data-dcanp-form]") || dest.querySelector("form[data-dcanp-form]") || !/pedido|order|comprar|checkout|form/i.test(id))) {
       dest.scrollIntoView({ behavior: "smooth", block: "start" });
       return false;
     }
