@@ -1919,16 +1919,48 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
       return d.replace(/^0+/, '');
     };
     const termPhone = phoneKey(term);
-    return base.filter(order => {
+    const plain = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const code = (v: unknown) => plain(v).replace(/^#/, '').replace(/\s+/g, '');
+    const termCode = code(term);
+
+    // 1) Coincidencia exacta de número de pedido / ID / referencia / celular → sólo esos pedidos.
+    const exact = base.filter(order => {
+      const num = code(order.order_number);
+      const ref = code(order.source_ref);
+      const id = code(order.id);
       const phones = [order.phone, order.customer_phone].map(phoneKey).filter(Boolean);
       return (
-        (order.customer_name && order.customer_name.toLowerCase().includes(term)) ||
-        (termPhone.length >= 4 && phones.some(p => p.includes(termPhone))) ||
-        (order.order_number && order.order_number.toLowerCase().includes(term)) ||
-        (order.source_ref && String(order.source_ref).toLowerCase().includes(term)) ||
-        (order.id && order.id.toLowerCase().includes(term)) ||
-        (order.city && order.city.toLowerCase().includes(term))
+        (num && (num === termCode || num.replace(/^[a-z]+/, '') === termCode)) ||
+        (ref && ref === termCode) ||
+        (id && (id === termCode || (termCode.length >= 8 && id.startsWith(termCode)))) ||
+        (termPhone.length >= 6 && phones.some(p => p === termPhone))
       );
+    });
+    if (exact.length) return exact;
+
+    // 2) Búsqueda parcial más estricta:
+    //    - nombre / ciudad: cada palabra buscada tiene que ser el INICIO de una palabra
+    //      ("ana" encuentra «Ana López» pero no «Mariana»)
+    //    - números: el número de pedido o el celular tienen que TERMINAR o empezar con lo buscado
+    const words = plain(term).split(/\s+/).filter(Boolean);
+    const wordStarts = (text: unknown) => {
+      const tokens = plain(text).split(/[^a-z0-9]+/).filter(Boolean);
+      return words.every(w => tokens.some(t => t.startsWith(w)));
+    };
+    const isNumeric = /^[#a-z]*\d[\d\s-]*$/i.test(term);
+    return base.filter(order => {
+      if (isNumeric) {
+        const num = code(order.order_number);
+        const digitsNum = num.replace(/\D/g, '');
+        const termDigits = termCode.replace(/\D/g, '');
+        const phones = [order.phone, order.customer_phone].map(phoneKey).filter(Boolean);
+        return (
+          (termDigits.length >= 3 && (digitsNum.endsWith(termDigits) || num.startsWith(termCode))) ||
+          (termPhone.length >= 6 && phones.some(p => p.endsWith(termPhone) || p.startsWith(termPhone))) ||
+          (termCode.length >= 6 && code(order.source_ref).includes(termCode))
+        );
+      }
+      return wordStarts(order.customer_name) || wordStarts(order.city) || (termCode.length >= 6 && code(order.order_number).includes(termCode));
     });
   }, [orders, searchTerm, settlementFilter, isDelivery, isSupplier, isAdmin]);
 
