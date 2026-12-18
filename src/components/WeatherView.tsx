@@ -111,31 +111,47 @@ function WeatherCard({ place, tick, onRemove }: { place: Place; tick: number; on
   const alert = c && (isBad(c.weather_code) || next.slice(0, 4).some((h) => isBad(h.code) || h.rain >= 70));
 
   return (
-    <div className={`rounded-2xl border p-4 bg-card ${alert ? 'border-red-500/60' : 'border-border'}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="text-lg font-black">{place.name}</div>
-          <div className="text-xs text-muted-foreground">{place.department}</div>
+    <div className={`min-w-0 overflow-hidden rounded-2xl border bg-card p-3 sm:p-4 ${alert ? 'border-red-500/60' : 'border-border'}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="truncate text-lg font-black">{place.name}</div>
+          <div className="truncate text-xs text-muted-foreground">{place.department}</div>
         </div>
-        <button className="text-muted-foreground hover:text-foreground text-sm" onClick={onRemove} title="Quitar ciudad">✕</button>
+        <button
+          className="-mr-1 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+          onClick={onRemove}
+          title="Quitar ciudad"
+          aria-label={`Quitar ${place.name}`}
+        >
+          ✕
+        </button>
       </div>
 
       {error && <div className="mt-3 text-xs text-red-500">{error}</div>}
 
       {c && (
         <>
-          <div className="mt-3 flex items-center gap-4">
-            <div className="text-5xl leading-none">{icon}</div>
-            <div>
-              <div className="text-4xl font-black">{Math.round(c.temperature_2m)}°</div>
-              <div className="text-sm font-semibold">{label}</div>
+          <div className="mt-2 flex items-center gap-3 sm:gap-4">
+            <div className="text-4xl leading-none sm:text-5xl">{icon}</div>
+            <div className="min-w-0">
+              <div className="text-3xl font-black sm:text-4xl">{Math.round(c.temperature_2m)}°</div>
+              <div className="truncate text-sm font-semibold">{label}</div>
             </div>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-            <div className="rounded-lg bg-muted/50 p-2">🌡️ Sensación <b>{Math.round(c.apparent_temperature)}°</b></div>
-            <div className="rounded-lg bg-muted/50 p-2">💧 Humedad <b>{c.relative_humidity_2m}%</b></div>
-            <div className="rounded-lg bg-muted/50 p-2">🌬️ Viento <b>{Math.round(c.wind_speed_10m)} km/h</b></div>
-            <div className="rounded-lg bg-muted/50 p-2">☔ Lluvia ahora <b>{c.precipitation} mm</b></div>
+          <div className="mt-3 grid grid-cols-2 gap-1.5 text-xs sm:grid-cols-4 sm:gap-2">
+            {[
+              ['🌡️', 'Sensación', `${Math.round(c.apparent_temperature)}°`],
+              ['💧', 'Humedad', `${c.relative_humidity_2m}%`],
+              ['🌬️', 'Viento', `${Math.round(c.wind_speed_10m)} km/h`],
+              ['☔', 'Lluvia ahora', `${c.precipitation} mm`],
+            ].map(([ic, name, value]) => (
+              <div key={name} className="min-w-0 rounded-lg bg-muted/50 px-2 py-1.5">
+                <div className="truncate text-[11px] text-muted-foreground">
+                  {ic} {name}
+                </div>
+                <div className="text-sm font-bold">{value}</div>
+              </div>
+            ))}
           </div>
 
           {alert && (
@@ -145,22 +161,27 @@ function WeatherCard({ place, tick, onRemove }: { place: Place; tick: number; on
           )}
 
           <div className="mt-3 text-xs font-bold">Próximas horas</div>
-          <div className="mt-1 flex gap-2 overflow-x-auto pb-1">
-            {next.map((h) => (
-              <div key={h.hour} className="min-w-[56px] rounded-lg bg-muted/50 p-2 text-center text-xs">
-                <div className="text-muted-foreground">{h.hour}</div>
-                <div className="text-lg">{describe(h.code)[0]}</div>
+          <div className="-mx-3 mt-1 flex snap-x scroll-px-3 gap-1.5 overflow-x-auto overscroll-x-contain px-3 pb-1 sm:-mx-4 sm:scroll-px-4 sm:px-4 [scrollbar-width:thin]">
+            {next.map((h, i) => (
+              <div
+                key={h.hour}
+                className={`w-[52px] shrink-0 snap-start rounded-lg p-1.5 text-center text-xs ${
+                  isBad(h.code) || h.rain >= 70 ? 'bg-sky-500/15' : 'bg-muted/50'
+                }`}
+              >
+                <div className="text-muted-foreground">{i === 0 ? 'Ahora' : h.hour}</div>
+                <div className="text-lg leading-6">{describe(h.code)[0]}</div>
                 <div className="font-bold">{Math.round(h.temp)}°</div>
-                <div className="text-[10px] text-sky-500">{h.rain ?? 0}%</div>
+                <div className="text-[10px] text-sky-500">☔{h.rain ?? 0}%</div>
               </div>
             ))}
           </div>
 
           {data && (
-            <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+            <div className="mt-3 grid grid-cols-3 gap-1.5 text-xs sm:gap-2">
               {data.daily.time.map((d, i) => (
-                <div key={d} className="rounded-lg bg-muted/50 p-2 text-center">
-                  <div className="font-bold">
+                <div key={d} className="min-w-0 rounded-lg bg-muted/50 p-1.5 text-center sm:p-2">
+                  <div className="truncate font-bold capitalize">
                     {i === 0 ? 'Hoy' : i === 1 ? 'Mañana' : new Date(`${d}T12:00:00`).toLocaleDateString('es-PY', { weekday: 'long' })}
                   </div>
                   <div className="text-lg">{describe(data.daily.weather_code[i])[0]}</div>
@@ -279,19 +300,22 @@ export default function WeatherView() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl p-3 sm:p-5">
-      <div className="rounded-2xl bg-gradient-to-r from-sky-600 to-indigo-700 p-5 text-white">
-        <div className="text-2xl font-black">🌦️ Clima por ciudad</div>
-        <div className="text-sm opacity-90">
+    <div className="mx-auto w-full max-w-5xl overflow-x-hidden p-3 sm:p-5">
+      <div className="rounded-2xl bg-gradient-to-r from-sky-600 to-indigo-700 p-4 text-white sm:p-5">
+        <div className="text-xl font-black sm:text-2xl">🌦️ Clima por ciudad</div>
+        <div className="text-xs opacity-90 sm:text-sm">
           Buscá la ciudad con la lupa para ver cómo está el tiempo ahora y en las próximas horas. Se actualiza solo cada 10 minutos.
         </div>
       </div>
 
-      <div className="relative mt-4">
-        <span className="absolute left-3 top-1/2 -translate-y-1/2">🔍</span>
+      <div className="relative mt-3 sm:mt-4">
+        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2">🔍</span>
         <input
-          className="app-input w-full pl-10"
-          placeholder="Buscar ciudad (ej: Luque, Encarnación, Ciudad del Este)…"
+          className="app-input h-12 w-full pl-10 pr-10 text-base"
+          type="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          placeholder="Buscar ciudad…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -299,16 +323,16 @@ export default function WeatherView() {
           }}
         />
         {suggestions.length > 0 && (
-          <div className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-border bg-popover shadow-lg">
+          <div className="absolute z-20 mt-1 max-h-[60vh] w-full overflow-auto rounded-xl border border-border bg-popover shadow-lg">
             {suggestions.map((s) => (
               <button
                 key={`${s.department}-${s.city}`}
-                className="flex w-full items-center justify-between px-4 py-2 text-left text-sm hover:bg-muted"
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm hover:bg-muted active:bg-muted"
                 onClick={() => void add(s.city, s.department)}
                 disabled={!!loading}
               >
-                <span className="font-semibold">{s.city}</span>
-                <span className="text-xs text-muted-foreground">{loading === s.city ? 'Buscando…' : s.department}</span>
+                <span className="min-w-0 truncate font-semibold">{s.city}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{loading === s.city ? 'Buscando…' : s.department}</span>
               </button>
             ))}
           </div>
@@ -320,7 +344,7 @@ export default function WeatherView() {
         <span>Actualizado: {updatedAt.toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit' })}</span>
         {places.length > 0 && (
           <button
-            className="underline"
+            className="rounded-full px-2 py-1 underline active:bg-muted"
             onClick={() => {
               setTick((t) => t + 1);
               setUpdatedAt(new Date());
@@ -338,7 +362,7 @@ export default function WeatherView() {
           <div className="text-xs">Las ciudades que agregues quedan guardadas en tu cuenta y las ves desde cualquier dispositivo.</div>
         </div>
       ) : (
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:mt-4 sm:gap-4 lg:grid-cols-2">
           {places.map((p) => (
             <WeatherCard
               key={`${p.department}-${p.name}`}
