@@ -32,7 +32,8 @@ export type ViewName =
   | 'qrScanner'
   | 'attendance'
   | 'packing'
-  | 'myRoute';
+  | 'myRoute'
+  | 'weather';
 
 interface NavItem {
   id: ViewName;
@@ -50,6 +51,7 @@ const navItems: NavItem[] = [
   { id: 'myRoute', label: '🗺️ Mi ruta', roles: ['DELIVERY'] },
   { id: 'news', label: 'Novedades', excludeRoles: ['DELIVERY'] },
   { id: 'chat', label: 'Chat' },
+  { id: 'weather', label: '🌦️ Clima' },
   { id: 'sucursal', label: '📹 Sucursal', roles: ['ADMIN', 'PROVEEDOR'] },
   {
     id: 'withGuides',

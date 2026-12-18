@@ -32,6 +32,7 @@ const WithGuidesView = lazy(() => import('@/components/WithGuidesView'));
 const CounterView = lazy(() => import('@/components/CounterView'));
 const AttendanceView = lazy(() => import('@/components/AttendanceView'));
 const MapView = lazy(() => import('@/components/MapView'));
+const WeatherView = lazy(() => import('@/components/WeatherView'));
 const ShopifyInboxView = lazy(() => import('@/components/ShopifyInboxView'));
 const ShopifyConnectionView = lazy(() => import('@/components/ShopifyConnectionView'));
 const QRScannerView = lazy(() => import('@/components/QRScannerView'));
@@ -473,6 +474,9 @@ export default function Index() {
 
       case 'mapa':
         return <MapView />;
+
+      case 'weather':
+        return <WeatherView />;
 
       case 'shopifyInbox':
         return (
