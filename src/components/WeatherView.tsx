@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PARAGUAY_LOCATIONS } from '@/lib/paraguayLocations';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/hooks/useAuth';
 
 /**
  * 🌦️ Clima por ciudad (Open-Meteo: gratis, sin clave).
@@ -61,10 +63,18 @@ async function fetchWeather(p: Place): Promise<Weather> {
   return res.json();
 }
 
-function loadSaved(): Place[] {
+function cleanPlaces(v: unknown): Place[] {
+  return Array.isArray(v)
+    ? (v.filter((p) => p && typeof p.lat === 'number' && typeof p.lon === 'number') as Place[]).slice(0, 12)
+    : [];
+}
+
+const storageKey = (userId?: string) => (userId ? `${STORAGE_KEY}:${userId}` : STORAGE_KEY);
+
+function loadSaved(userId?: string): Place[] {
   try {
-    const v = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    return Array.isArray(v) ? v.filter((p) => p && typeof p.lat === 'number') : [];
+    const own = localStorage.getItem(storageKey(userId));
+    return cleanPlaces(JSON.parse(own ?? localStorage.getItem(STORAGE_KEY) ?? '[]'));
   } catch {
     return [];
   }
@@ -170,19 +180,67 @@ function WeatherCard({ place, tick, onRemove }: { place: Place; tick: number; on
 
 export default function WeatherView() {
   const [query, setQuery] = useState('');
-  const [places, setPlaces] = useState<Place[]>(loadSaved);
+  const { user } = useAuth();
+  const userId = user?.id;
+  const [places, setPlaces] = useState<Place[]>(() => loadSaved(userId));
   const [loading, setLoading] = useState('');
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
   const [updatedAt, setUpdatedAt] = useState(new Date());
+  // Lista ya sincronizada con la cuenta (evita pisar la nube antes de leerla).
+  const syncedFor = useRef<string | null>(null);
 
+  // Al entrar: lee las ciudades guardadas en la cuenta del usuario.
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    syncedFor.current = null;
+    (async () => {
+      const local = loadSaved(userId);
+      try {
+        const { data, error: err } = await (supabase as any)
+          .from('user_weather_cities')
+          .select('cities')
+          .eq('user_id', userId)
+          .maybeSingle();
+        if (cancelled) return;
+        if (err) throw err;
+        if (data) {
+          setPlaces(cleanPlaces(data.cities));
+        } else {
+          setPlaces(local);
+          if (local.length) {
+            await (supabase as any)
+              .from('user_weather_cities')
+              .upsert({ user_id: userId, cities: local, updated_at: new Date().toISOString() });
+          }
+        }
+      } catch {
+        if (!cancelled) setPlaces(local);
+      }
+      if (!cancelled) syncedFor.current = userId;
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  // Cada cambio se guarda en el dispositivo y en la cuenta.
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(places));
+      localStorage.setItem(storageKey(userId), JSON.stringify(places));
     } catch {
       /* sin almacenamiento */
     }
-  }, [places]);
+    if (!userId || syncedFor.current !== userId) return;
+    const t = window.setTimeout(() => {
+      (supabase as any)
+        .from('user_weather_cities')
+        .upsert({ user_id: userId, cities: places, updated_at: new Date().toISOString() })
+        .then(() => undefined, () => undefined);
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [places, userId]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -277,7 +335,7 @@ export default function WeatherView() {
         <div className="mt-8 text-center text-muted-foreground">
           <div className="text-5xl">🔍</div>
           <div className="mt-2 font-semibold">Buscá una ciudad para ver el clima</div>
-          <div className="text-xs">Las ciudades que agregues quedan guardadas en este dispositivo.</div>
+          <div className="text-xs">Las ciudades que agregues quedan guardadas en tu cuenta y las ves desde cualquier dispositivo.</div>
         </div>
       ) : (
         <div className="mt-4 grid gap-4 md:grid-cols-2">
