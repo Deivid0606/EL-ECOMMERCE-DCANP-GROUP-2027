@@ -898,6 +898,14 @@ export default function OrdersView() {
     }
   };
 
+  /** Cambia un pedido en pantalla (sólo si `when` se cumple, para no pisar un cambio más nuevo). */
+  const patchLocalOrder = (orderId: string, patch: Record<string, any>, when?: (o: any) => boolean) => {
+    const apply = (prev: any[]) =>
+      prev.map(o => (o.id === orderId && (!when || when(o)) ? { ...o, ...patch } : o));
+    setAllOrders(apply);
+    setOrders(apply);
+  };
+
   const handleStatusChangeWithValidation = async (orderId: string, newStatus: string) => {
     if (newStatus === 'REAGENDADO') {
       reschedule.ask([orderId]);
@@ -964,7 +972,9 @@ export default function OrdersView() {
       updates.delivered_at = order?.delivered_at || new Date().toISOString();
     }
 
-    await saveToHistory(orderId, oldStatus, newStatus, message, attachmentUrl);
+    // ⚡ Se ve al instante; si el servidor lo rechaza, vuelve a como estaba.
+    const before = { status: order?.status, delivered_at: order?.delivered_at, updated_at: order?.updated_at };
+    patchLocalOrder(orderId, updates);
 
     const { error } = await supabase
       .from('orders')
@@ -973,12 +983,12 @@ export default function OrdersView() {
 
     if (error) {
       console.error('Error actualizando pedido:', error);
+      patchLocalOrder(orderId, before, o => o.status === newStatus);
       toast.error(error.message);
       return false;
     }
 
-    setAllOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...updates } : o));
-    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...updates } : o));
+    void saveToHistory(orderId, oldStatus, newStatus, message, attachmentUrl);
     toast.success(`Estado → ${newStatus}`);
     const reporter = `${roleLabel(role)} ${profile?.name?.trim() || myEmail}`;
     postNews(
@@ -1046,7 +1056,8 @@ export default function OrdersView() {
       updated_at: new Date().toISOString(),
     };
 
-    await saveToHistory(orderId, oldStatus2 || '--', val || '--', `Estado 2 cambiado a ${val || 'ninguno'}`, null);
+    // ⚡ Se ve al instante; si el servidor lo rechaza, vuelve a como estaba.
+    patchLocalOrder(orderId, updates);
 
     const { error } = await supabase
       .from('orders')
@@ -1054,14 +1065,13 @@ export default function OrdersView() {
       .eq('id', orderId);
 
     if (error) {
+      patchLocalOrder(orderId, { status2: oldStatus2, updated_at: order?.updated_at }, o => o.status2 === val);
       toast.error(error.message);
       return;
     }
 
+    void saveToHistory(orderId, oldStatus2 || '--', val || '--', `Estado 2 cambiado a ${val || 'ninguno'}`, null);
     toast.success(val ? `Estado 2 → ${val}` : 'Guía removida: vuelve a Despacho');
-
-    setAllOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...updates } : o));
-    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...updates } : o));
 
     if (val) {
       postNews(`Pedido ${orderNum} estado 2 → ${val}`, orderNum);

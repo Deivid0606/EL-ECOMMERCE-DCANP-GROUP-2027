@@ -755,11 +755,15 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
 
   const updateStatus2 = async (orderId: string, status2: string) => {
     const val = status2 === '--' ? null : status2;
+    // ⚡ Se ve al instante; si el servidor lo rechaza, vuelve a como estaba.
+    const previous = orders.find(o => o.id === orderId)?.status2 ?? null;
+    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status2: val } : o));
     const { error } = await supabase.from('orders').update({ status2: val, updated_at: new Date().toISOString() }).eq('id', orderId);
-    if (error) toast.error(error.message);
-    else {
+    if (error) {
+      setOrders(prev => prev.map(o => o.id === orderId && o.status2 === val ? { ...o, status2: previous } : o));
+      toast.error(error.message);
+    } else {
       toast.success('Estado 2 actualizado');
-      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status2: val } : o));
       void loadStock(orders);
       // El pedido queda seleccionado: así se puede asignar a un delivery enseguida.
     }

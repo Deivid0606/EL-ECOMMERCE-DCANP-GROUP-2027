@@ -53,6 +53,9 @@ export default function QuickReportView() {
   const apply = async (status: string, message: string | null, attachment: string | null) => {
     if (role === 'DELIVERY' && !(await requireDeliveryLocation())) return false;
     setBusy(true);
+    // ⚡ Se ve al instante; si el servidor lo rechaza, vuelve a como estaba.
+    const prevStatus = order.status;
+    setOrder((o: any) => (o && o.id === order.id ? { ...o, status } : o));
     const { error } = await (supabase as any).rpc('bulk_update_order_status', {
       p_order_ids: [order.id],
       p_status: status,
@@ -61,6 +64,7 @@ export default function QuickReportView() {
     });
     setBusy(false);
     if (error) {
+      setOrder((o: any) => (o && o.id === order.id && o.status === status ? { ...o, status: prevStatus } : o));
       toast.error(cleanLocationError(error.message), { duration: 12000 });
       return false;
     }

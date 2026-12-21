@@ -2538,6 +2538,11 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
       return;
     }
 
+    // ⚡ Se ve al instante; si el servidor lo rechaza, vuelve a como estaba.
+    const ids = new Set(orderIds);
+    const before = new Map<string, any>(ordersRaw.filter(o => ids.has(o.id)).map(o => [o.id, o.status]));
+    setOrders(prev => prev.map(o => (ids.has(o.id) ? { ...o, status: newStatus } : o)));
+
     const { error } = await supabase.rpc('bulk_update_order_status', {
       p_order_ids: orderIds,
       p_status: newStatus,
@@ -2546,6 +2551,9 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
     });
 
     if (error) {
+      setOrders(prev =>
+        prev.map(o => (before.has(o.id) && o.status === newStatus ? { ...o, status: before.get(o.id) } : o)),
+      );
       toast.error(cleanLocationError(error.message), { duration: 12000 });
       return;
     }
@@ -2562,7 +2570,8 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
       orderIds.forEach(id => next.delete(id));
       return next;
     });
-    await loadClosures();
+    // Los totales se recalculan en segundo plano, sin hacer esperar.
+    void loadClosures();
   };
 
   const processStatusChangeWithData = async (message: string, attachment: File | null) => {
@@ -2642,12 +2651,17 @@ const [ordersRaw, setOrders] = useState<any[]>([]);
   };
 
   const updateStatus2 = async (orderId: string, status2: string) => {
+    // ⚡ Se ve al instante; si el servidor lo rechaza, vuelve a como estaba.
+    const previous = ordersRaw.find(o => o.id === orderId)?.status2;
+    setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status2 } : o)));
     const { error } = await supabase.from('orders').update({ 
       status2,
       updated_at: new Date().toISOString()
     }).eq('id', orderId);
-    if (error) toast.error(error.message);
-    else { toast.success('Estado 2 actualizado'); loadClosures(); }
+    if (error) {
+      setOrders(prev => prev.map(o => (o.id === orderId && o.status2 === status2 ? { ...o, status2: previous } : o)));
+      toast.error(error.message);
+    } else { toast.success('Estado 2 actualizado'); void loadClosures(); }
   };
 
   const updateRetiro = async (orderId: string, estado: string) => {

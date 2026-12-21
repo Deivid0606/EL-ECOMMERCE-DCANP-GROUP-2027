@@ -517,8 +517,10 @@ function MyRouteInner() {
   // Al salir hacia un pedido queda «EN RUTA» (si estaba pendiente o reagendado).
   const markOnTheWay = async (o: RouteOrder) => {
     if (!['PENDIENTE', 'REAGENDADO'].includes(statusOf(o))) return;
+    const prevStatus = o.status;
+    setOrders((prev) => prev.map((x) => (x.id === o.id ? { ...x, status: 'EN RUTA' } : x)));
     const { error } = await sb.rpc('bulk_update_order_status', { p_order_ids: [o.id], p_status: 'EN RUTA', p_message: null, p_attachment_url: null });
-    if (!error) setOrders((prev) => prev.map((x) => (x.id === o.id ? { ...x, status: 'EN RUTA' } : x)));
+    if (error) setOrders((prev) => prev.map((x) => (x.id === o.id && x.status === 'EN RUTA' ? { ...x, status: prevStatus } : x)));
   };
 
   const startInApp = (o: RouteOrder) => {
@@ -587,6 +589,10 @@ function MyRouteInner() {
   const applyStatus = async (o: RouteOrder, status: string, message: string | null, attachment: string | null) => {
     if (!(await requireDeliveryLocation())) return false;
     setBusy(o.id);
+    // ⚡ Se ve al instante; si el servidor lo rechaza, vuelve a como estaba.
+    const prevStatus = o.status;
+    const prevDeliveredAt = o.delivered_at;
+    setOrders((prev) => prev.map((x) => (x.id === o.id ? { ...x, status, delivered_at: status === 'ENTREGADO' ? new Date().toISOString() : x.delivered_at } : x)));
     const { error } = await sb.rpc('bulk_update_order_status', {
       p_order_ids: [o.id],
       p_status: status,
@@ -595,11 +601,11 @@ function MyRouteInner() {
     } as any);
     setBusy(null);
     if (error) {
+      setOrders((prev) => prev.map((x) => (x.id === o.id && x.status === status ? { ...x, status: prevStatus, delivered_at: prevDeliveredAt } : x)));
       toast.error(cleanLocationError(error.message), { duration: 12000 });
       return false;
     }
     toast.success(status === 'ENTREGADO' ? `✅ ${o.order_number} entregado · +Gs ${nf(feeOf(o))}` : `${o.order_number}: ${status}`);
-    setOrders((prev) => prev.map((x) => (x.id === o.id ? { ...x, status, delivered_at: status === 'ENTREGADO' ? new Date().toISOString() : x.delivered_at } : x)));
     setSelected(null);
     if (navId === o.id) {
       const nextStop = stops.find((st) => st.o.id !== o.id && st.coord);
