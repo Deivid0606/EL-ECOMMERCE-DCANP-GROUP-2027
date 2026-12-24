@@ -106,6 +106,13 @@ export default function RatesView() {
         return;
       }
 
+      // El proveedor sólo gestiona a los delivery que tienen pedidos suyos.
+      let myDeliveries: Set<string> | null = null;
+      if (role === 'PROVEEDOR') {
+        const { data: mine } = await (supabase as any).rpc('provider_fee_deliveries');
+        myDeliveries = new Set(((mine || []) as any[]).map(e => String(e || '').toLowerCase()));
+      }
+
       const roleByUserId = new Map<string, string>();
       (roles || []).forEach((item: any) => {
         roleByUserId.set(String(item.user_id), String(item.role || ''));
@@ -125,7 +132,7 @@ export default function RatesView() {
           if (role === 'PROVEEDOR') {
             return (
               String(p.email || '').toLowerCase() === myEmail.toLowerCase() ||
-              p.role === 'DELIVERY'
+              (p.role === 'DELIVERY' && !!myDeliveries?.has(String(p.email || '').toLowerCase()))
             );
           }
 
@@ -218,10 +225,12 @@ export default function RatesView() {
           String(f.delivery_email || '').toLowerCase() === drEmail.toLowerCase() &&
           String(f.city || '').toLowerCase() === city.toLowerCase(),
         );
-        const { error } = existing
-          ? await supabase.from('delivery_fees').update({ fee_gs: rate }).eq('id', existing.id)
-          : await supabase.from('delivery_fees').insert({ delivery_email: drEmail, city, fee_gs: rate });
+        const { data: done, error } = existing
+          ? await supabase.from('delivery_fees').update({ fee_gs: rate }).eq('id', existing.id).select('id')
+          : await supabase.from('delivery_fees').insert({ delivery_email: drEmail, city, fee_gs: rate }).select('id');
+        // Sin error pero sin filas = no tenía permiso: no se guardó nada.
         if (error) failures.push(`${city}: ${error.message}`);
+        else if (!done || done.length === 0) failures.push(`${city}: sin permiso para modificar esta tarifa`);
         else saved++;
       }
       if (saved) toast.success(`Tarifa guardada en ${saved} ciudad(es)`);
@@ -257,19 +266,21 @@ export default function RatesView() {
         targetUser?.role === 'DELIVERY';
 
       if (!allowed) {
-        toast.error('No tenés permiso para eliminar la tarifa de otro PROVEEDOR');
+        toast.error('Sólo podés eliminar tu tarifa o la de un delivery con pedidos tuyos');
         return;
       }
     }
 
     if (!confirm('¿Eliminar esta tarifa?')) return;
 
-    const { error } = await supabase
+    const { data: removed, error } = await supabase
       .from('delivery_fees')
       .delete()
-      .eq('id', id);
+      .eq('id', id)
+      .select('id');
 
     if (error) toast.error(error.message);
+    else if (!removed || removed.length === 0) toast.error('No tenés permiso para eliminar esta tarifa');
     else {
       toast.success('Tarifa eliminada');
       load();
